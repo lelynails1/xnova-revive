@@ -157,7 +157,6 @@ var cantidades = {};       // cantidades seleccionadas por nave (UI)
 var flotaSel = {};         // naves seleccionadas para la expedición (UI)
 
 /* ---------------- utilidades ---------------- */
-function $(sel){ return document.querySelector(sel); }
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
@@ -553,16 +552,22 @@ document.addEventListener("input", function(ev){
 });
 
 /* ---------------- recepción de estado del bot ---------------- */
-window.webxdc.setUpdateListener(function(update){
-  var p = update.payload;
-  if (!p || p.tipo !== "estado") return;   // acciones u otros payloads: ignorar
-  S = p;
-  offset = S.t - Math.floor(Date.now()/1000);
-  render();
-  if (update.serial === update.max_serial) {
-    (S.avisos || []).forEach(function(a){ toast(a, "err"); });
-  }
-}, 0);
+if (window.webxdc && typeof window.webxdc.setUpdateListener === "function") {
+  window.webxdc.setUpdateListener(function(update){
+    var p = update.payload;
+    if (!p || p.tipo !== "estado") return;   // acciones u otros payloads: ignorar
+    S = p;
+    offset = S.t - Math.floor(Date.now()/1000);
+    render();
+    if (update.serial === update.max_serial) {
+      (S.avisos || []).forEach(function(a){ toast(a, "err"); });
+    }
+  }, 0);
+} else {
+  // Fuera del mensajero (solo desarrollo): aviso en la pantalla de espera
+  var w = document.querySelector("#waiting p");
+  if (w) w.innerHTML += "<br><small>(Modo sin mensajero: usa webxdc-dev para simular)</small>";
+}
 </script>
 </body>
 </html>
