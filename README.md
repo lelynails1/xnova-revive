@@ -77,13 +77,22 @@ Variables útiles (ver `.env.example`):
 ## 🧪 Pruebas
 
 ```bash
-python -m unittest discover -s tests
+python -m unittest discover -s tests   # 60 pruebas unitarias
+python tests/e2e/run_e2e.py            # E2E real:15 comprobaciones
 ```
 
-**59 pruebas** cubren: motor de juego (producción, costes, colas, flotas),
-persistencia, flujo completo del bot con RPC simulado (bienvenida → `/start`
-→ acciones del XDC → `/restore`, sin reprocesos tras reinicio) y formato del
-`.xdc` (estructura, tamaño, referencias y sintaxis JS).
+**60 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
+flotas), persistencia, flujo completo del bot con RPC simulado (bienvenida →
+`/start` → acciones del XDC → `/restore`, sin reprocesos tras reinicio,
+**progreso liquidado y persistido con el tiempo**), y formato del `.xdc`
+(estructura, tamaño, referencias y sintaxis JS).
+
+**E2E real** (`tests/e2e/`): levanta un correo local IMAP+SMTP en
+`127.0.0.1`, arranca `bot.py serve` y conecta **cuentas Delta Chat reales**
+que se unen por el enlace de invitación, reciben la bienvenida y el XDC,
+construyen, esperan a que termine, verifican que los recursos crecen con el
+tiempo, prueban `/status`, `/ping`, `/restore` y un segundo jugador con
+imperio independiente — todo sin tocar la red externa.
 
 ## 📁 Estructura
 

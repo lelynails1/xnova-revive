@@ -37,6 +37,8 @@
   .bar i{display:block;height:100%;background:var(--acc)}
   .bar.low i{background:var(--bad)}
   .bar.mid i{background:var(--warn)}
+  .bar.qbar{height:5px;margin-top:6px}
+  .bar.qbar i{background:var(--warn);transition:width .9s linear}
   /* ---------- pestañas ---------- */
   nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);
       background:#0d1326;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
@@ -173,6 +175,11 @@ function fmtN(v){
   if (v >= 1e4) return (v/1e3).toFixed(1).replace(/\.0$/,"") + "k";
   return String(v);
 }
+/* Recursos con un decimal por debajo de 10k: el crecimiento se ve en vivo */
+function fmtRec(v){
+  if (v < 10000) return v.toFixed(1).replace(/\.0$/, "");
+  return fmtN(v);
+}
 function toast(txt, tipo){
   var d = document.createElement("div");
   d.className = "toast" + (tipo ? " " + tipo : "");
@@ -192,10 +199,14 @@ function send(payload, minGap){
   return true;
 }
 function askState(force){
+  /* Sincronización con el bot sin "pendiente" ni toasts (no es acción de juego) */
   var now = Date.now();
-  if (!force && now - lastAsk < 8000) return;
+  var min = force ? 1500 : 8000;
+  if (now - lastAsk < min) return;
   lastAsk = now;
-  send({accion:"pedir_estado"}, 0);
+  lastSend = now;
+  try { window.webxdc.sendUpdate({payload:{accion:"pedir_estado"}}, ""); }
+  catch(e) { /* sin mensajero: el próximo tick reintenta */ }
 }
 function reqTxt(req){
   if (!req || !Object.keys(req).length) return "";
@@ -237,10 +248,20 @@ function accion(a, minGap, el){
 /* ---------------- render ---------------- */
 function renderRecs(){
   var r = S.recursos;
+  /* Extrapola localmente la producción desde el último estado del bot
+     (el bot hace "settle" perezoso; aquí el jugador ve el crecimiento
+     en vivo aunque no llegue un empuje nuevo). */
+  var dt = Math.max(0, ahora() - (S.t || 0));
+  function stock(k){
+    var base = r[k] || 0;
+    var prod = (r.produccion && r.produccion[k]) || 0;
+    var cap = (r.capacidad && r.capacidad[k]) || 1e12;
+    return Math.min(cap, base + prod * dt / 3600);
+  }
   var items = [
-    {k:"metal", v:r.metal, cap:r.capacidad.metal, p:r.produccion.metal, t:"Metal"},
-    {k:"cristal", v:r.cristal, cap:r.capacidad.cristal, p:r.produccion.cristal, t:"Cristal"},
-    {k:"deuterio", v:r.deuterio, cap:r.capacidad.deuterio, p:r.produccion.deuterio, t:"Deuterio"},
+    {k:"metal", v:stock("metal"), cap:r.capacidad.metal, p:r.produccion.metal, t:"Metal"},
+    {k:"cristal", v:stock("cristal"), cap:r.capacidad.cristal, p:r.produccion.cristal, t:"Cristal"},
+    {k:"deuterio", v:stock("deuterio"), cap:r.capacidad.deuterio, p:r.produccion.deuterio, t:"Deuterio"},
     {k:"energia", v:r.energia.producida, cap:Math.max(r.energia.usada,1), p:0,
      t:"Energía " + Math.round(r.energia.factor*100) + "%"}
   ];
@@ -250,13 +271,22 @@ function renderRecs(){
     var sub = it.k === "energia"
       ? fmtN(r.energia.producida) + " / " + fmtN(r.energia.usada)
       : "+" + fmtN(it.p) + "/h · " + fmtN(it.cap);
+    var visto = it.k === "energia" ? fmtN(it.v) : fmtRec(it.v);
     return '<div class="rec" title="' + it.t + '">' +
       '<div class="top"><img src="img/rec_' + it.k + '.png" alt="">' +
-      '<span class="val">' + fmtN(it.v) + "</span></div>" +
+      '<span class="val">' + visto + "</span></div>" +
       '<div class="sub">' + sub + "</div>" +
       '<div class="bar ' + cls + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
   }).join("");
   $("puntos").textContent = "⭐ " + fmtN(S.jugador.puntos);
+}
+
+/* Barra de progreso de una cola (edificio/tecnología/nave/expedición) */
+function barraProg(item){
+  if (!item || !item.inicio || !item.dur) return "";
+  var pct = Math.max(0, Math.min(100, 100 * (ahora() - item.inicio) / item.dur));
+  return '<div class="bar qbar" data-ini="' + item.inicio + '" data-dur="' + item.dur +
+    '"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
 }
 
 function colaHTML(){
@@ -266,7 +296,7 @@ function colaHTML(){
     var ed = S.edificios.filter(function(e){ return e.id === ce.id; })[0];
     h += '<div class="queue"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
       '<div class="q-txt"><b>Construyendo: ' + esc(ed?ed.nombre:ce.id) + " Nv " + ce.nivel + "</b>" +
-      "<span>Nivel en curso…</span></div>" +
+      "<span>Nivel en curso…</span>" + barraProg(ce) + "</div>" +
       '<span class="cd" data-fin="' + ce.fin + '">…</span>' +
       '<button class="x" data-act="cancelar" data-cola="edificio" title="Cancelar (75% reembolso)">✕</button></div>';
   }
@@ -275,7 +305,7 @@ function colaHTML(){
     var tc = S.investigaciones.filter(function(e){ return e.id === ci.id; })[0];
     h += '<div class="queue"><img src="' + (tc?tc.icono:"img/tc_energia.png") + '" alt="">' +
       '<div class="q-txt"><b>Investigando: ' + esc(tc?tc.nombre:ci.id) + " Nv " + ci.nivel + "</b>" +
-      "<span>Trabajo en el laboratorio…</span></div>" +
+      "<span>Trabajo en el laboratorio…</span>" + barraProg(ci) + "</div>" +
       '<span class="cd" data-fin="' + ci.fin + '">…</span>' +
       '<button class="x" data-act="cancelar" data-cola="investigacion" title="Cancelar (75% reembolso)">✕</button></div>';
   }
@@ -285,7 +315,7 @@ function colaHTML(){
     var nv = S.naves.filter(function(e){ return e.id === n0.id; })[0];
     h += '<div class="queue"><img src="' + (nv?nv.icono:"img/nv_carguero.png") + '" alt="">' +
       '<div class="q-txt"><b>Astillero: ' + n0.cant + "× " + esc(nv?nv.nombre:n0.id) + "</b>" +
-      "<span>" + (cn.length > 1 ? "+" + (cn.length-1) + " pedido(s) más en cola" : "En construcción") + "</span></div>" +
+      "<span>" + (cn.length > 1 ? "+" + (cn.length-1) + " pedido(s) más en cola" : "En construcción") + "</span>" + barraProg(n0) + "</div>" +
       '<span class="cd" data-fin="' + n0.fin + '">…</span>' +
       '<button class="x" data-act="cancelar" data-cola="naves" title="Cancelar (75% reembolso)">✕</button></div>';
   }
@@ -387,7 +417,7 @@ function renderFlota(){
     for (var k in f.naves) partes.push(f.naves[k] + "× " + k);
     h += '<div class="fleet"><img src="img/nv_explorador.png" alt="">' +
       '<div class="q-txt" style="flex:1"><b>Expedición #' + f.id + "</b>" +
-      "<span>" + esc(partes.join(", ")) + " · de vuelta en</span></div>" +
+      "<span>" + esc(partes.join(", ")) + " · de vuelta en</span>" + barraProg(f) + "</div>" +
       '<span class="cd" data-fin="' + f.fin + '">…</span></div>';
   });
   h += '<div class="banner-info"><h3>🛰 Expediciones</h3>' +
@@ -464,8 +494,10 @@ function render(){
   tick();
 }
 
-/* ---------------- cuenta atrás ---------------- */
+/* ---------------- cuenta atrás + animación ---------------- */
 var avisosVistos = 0;
+var lastSync = 0;            // ms de la última sincronización automática
+var intentosSinEstado = 0;   // reintentos mientras no haya estado
 function tick(){
   var t = ahora();
   var caducados = false;
@@ -475,7 +507,26 @@ function tick(){
     el.textContent = fmtT(reste);
     if (reste <= 0) caducados = true;
   });
-  if (caducados) askState(false);
+  /* barras de progreso de colas/expediciones en vivo */
+  document.querySelectorAll(".qbar").forEach(function(el){
+    var ini = parseInt(el.getAttribute("data-ini"), 10);
+    var dur = parseInt(el.getAttribute("data-dur"), 10);
+    if (!dur) return;
+    var pct = Math.max(0, Math.min(100, 100 * (t - ini) / dur));
+    var i = el.querySelector("i");
+    if (i) i.style.width = pct.toFixed(1) + "%";
+  });
+  if (caducados) askState(false);   // fin de cola: el bot liquida y empuja
+  if (S) {
+    renderRecs();                   // recursos "vivos" cada segundo
+    if (Date.now() - lastSync > 30000) {  // re-sincroniza cada 30s
+      lastSync = Date.now();
+      askState(false);
+    }
+  } else if (intentosSinEstado < 5 && Date.now() - lastAsk > 10000) {
+    intentosSinEstado++;            // pide estado al abrir (si aún no llega)
+    askState(true);
+  }
 }
 setInterval(tick, 1000);
 
@@ -558,6 +609,8 @@ if (window.webxdc && typeof window.webxdc.setUpdateListener === "function") {
     if (!p || p.tipo !== "estado") return;   // acciones u otros payloads: ignorar
     S = p;
     offset = S.t - Math.floor(Date.now()/1000);
+    lastSync = Date.now();
+    intentosSinEstado = 0;
     render();
     if (update.serial === update.max_serial) {
       (S.avisos || []).forEach(function(a){ toast(a, "err"); });

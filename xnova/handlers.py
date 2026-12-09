@@ -288,12 +288,20 @@ class GameBot:
         ultimo = int(instancia.get("ultimo_serial", 0))
         try:
             crudo = self.rpc.get_webxdc_status_updates(accid, msg_id, ultimo)
-            updates = json.loads(crudo).get("updates", [])
+            datos = json.loads(crudo)
+            # El servidor devuelve la lista de updates directamente (aunque
+            # también se acepta el envoltorio {"updates": [...]}).
+            updates = datos.get("updates", []) if isinstance(datos, dict) else list(datos)
         except Exception:  # noqa: BLE001
             self.logger.exception("No se pudieron leer updates del XDC %s", msg_id)
             return
 
         estado = jugador["estado"]
+        # Aplicamos el tiempo al CARGAR: así la persistencia posterior guarda
+        # el estado ya liquidado (producción devengada y cola completada).
+        # Si no, cada evento recargaría una instantánea vieja y el juego
+        # parecería "congelado" (bug: el progreso no se guardaba nunca).
+        game.settle(estado)
         max_serial = ultimo
         respuesta = False
         for u in updates:

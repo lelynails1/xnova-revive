@@ -51,6 +51,7 @@ from deltachat2 import (  # noqa: E402
 from deltachat2.types import (  # noqa: E402
     EventTypeSecurejoinInviterProgress,
     EventTypeWebxdcStatusUpdate,
+    Socket,
 )
 
 from xnova.handlers import GameBot  # noqa: E402
@@ -141,9 +142,28 @@ def _asegurar_cuenta(bot, args) -> int | None:
     def configurar() -> None:
         if addr_env and pw_env:
             bot.logger.info("Configurando cuenta %s (credenciales de entorno)…", addr_env)
-            rpc.add_or_update_transport(
-                accid, EnteredLoginParam(addr=addr_env, password=pw_env)
-            )
+            param = EnteredLoginParam(addr=addr_env, password=pw_env)
+            # Servidores propios opcionales (correo local, chatmail propio, tests):
+            #   DC_IMAP_SERVER/DC_IMAP_PORT/DC_IMAP_SECURITY
+            #   DC_SMTP_SERVER/DC_SMTP_PORT/DC_SMTP_SECURITY
+            # Si no se indican, el núcleo autoconfigura desde el dominio.
+            imap_srv = os.environ.get("DC_IMAP_SERVER", "").strip()
+            smtp_srv = os.environ.get("DC_SMTP_SERVER", "").strip()
+            if imap_srv:
+                param.imap_server = imap_srv
+                puerto = os.environ.get("DC_IMAP_PORT", "").strip()
+                param.imap_port = int(puerto) if puerto else None
+                seg = os.environ.get("DC_IMAP_SECURITY", "").strip()
+                if seg:
+                    param.imap_security = Socket(seg)
+            if smtp_srv:
+                param.smtp_server = smtp_srv
+                puerto = os.environ.get("DC_SMTP_PORT", "").strip()
+                param.smtp_port = int(puerto) if puerto else None
+                seg = os.environ.get("DC_SMTP_SECURITY", "").strip()
+                if seg:
+                    param.smtp_security = Socket(seg)
+            rpc.add_or_update_transport(accid, param)
         else:
             qr = C.CUENTA_NUEVA_QR
             bot.logger.info("Creando cuenta nueva en el servidor: %s", qr)

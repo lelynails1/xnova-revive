@@ -7,7 +7,12 @@ manual** (navegador + app) para dejar el bot listo en producción.
 
 ## ✅ Lo que ya está verificado por pruebas automáticas
 
-Ejecuta `python -m unittest discover -s tests` → **59 pruebas, todas OK**:
+Ejecuta `python -m unittest discover -s tests` → **60 pruebas, todas OK**:
+
+Y el **E2E real** `python tests/e2e/run_e2e.py` → **15/15 PASS**: correo local
+IMAP+SMTP + `bot.py serve` real + cuentas Delta Chat reales (unión por el
+enlace, bienvenida, XDC, construcción con progreso, producción en marcha,
+comandos y segundo jugador) — verificado sin tocar arcanechat.me.
 
 | Área | Qué comprueba |
 |---|---|

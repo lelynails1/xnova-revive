@@ -249,6 +249,56 @@ class TestAccionesXDC(Base):
         self.assertEqual(upd["payload"]["tipo"], "estado")
         self.assertEqual(upd["payload"]["cola_edificio"]["id"], "mina_metal")
 
+    def test_progreso_se_persiste_con_el_tiempo(self):
+        """Regresión: el estado liquidado DEBE guardarse (bug "no avanza").
+
+        Antes, on_webxdc_update guardaba ANTES de aplicar el tiempo, así que
+        la producción y las colas completadas nunca se persistían: cada evento
+        recargaba una instantánea vieja y el juego parecía congelado.
+        """
+        import time
+
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # Simulamos el paso del tiempo: cola vencida +60s de reloj.
+        # La planta solar es requisito de energía para que la mina produzca.
+        j = self.store.get_jugador(self.k(self.chat))
+        e = j["estado"]
+        ahora = int(time.time())
+        e["edificios"]["planta_solar"] = 1
+        e["cola_edificio"]["fin"] = ahora - 1
+        e["cola_edificio"]["inicio"] = ahora - 100
+        e["tick"] = ahora - 60
+        self.store.guardar_estado(self.k(self.chat), e)
+
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+
+        guardado = self.store.get_jugador(self.k(self.chat))["estado"]
+        # 1) la cola completada se persistió
+        self.assertIsNone(guardado["cola_edificio"])
+        self.assertEqual(guardado["edificios"]["mina_metal"], 1)
+        # 2) el reloj avanzó (no instantánea vieja)
+        self.assertGreater(guardado["tick"], ahora - 60)
+
+        # Segundo tramo: ahora con la mina activa,60s más de producción
+        guardado["tick"] = int(time.time()) - 60
+        metal_antes = guardado["recursos"]["metal"]
+        self.store.guardar_estado(self.k(self.chat), guardado)
+
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        final = self.store.get_jugador(self.k(self.chat))["estado"]
+        self.assertGreater(
+            final["recursos"]["metal"],
+            metal_antes,
+            "la producción debe acumularse y persistirse con el tiempo",
+        )
+
     def test_accion_invalida_genera_aviso(self):
         msg_id = self._start()
         # sin recursos para la fábrica de robots
