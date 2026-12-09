@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Datos del bot (cuenta, base de datos, XDC compilado)
+data/
+credenciales.txt
+.env
+
+# Artefactos generados
+dist/
+assets/_gen_*.png
+
+# Editores / sistema
+.idea/
+.vscode/
+.DS_Store
