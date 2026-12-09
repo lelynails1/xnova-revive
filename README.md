@@ -1,1 +1,115 @@
-# xnova-revive
+<p align="center">
+  <img src="assets/icon.png" width="120" alt="XNova Revive">
+</p>
+
+<h1 align="center">🚀 XNova Revive</h1>
+
+<p align="center">
+  Bot de <b>Delta Chat / ArcaneChat</b> con el juego <b>xNova</b> completo<br>
+  jugable desde una mini-app <b>XDC</b> dentro del propio chat.
+</p>
+
+<p align="center">
+  <img src="assets/banner.png" alt="XNova Revive" width="560">
+</p>
+
+---
+
+## ✨ Qué es
+
+**XNova Revive** es un port del clásico juego de estrategia espacial **xNova**
+(OGame-like) implementado como **bot de mensajería cifrada**:
+
+- El bot vive en **arcanechat.me** (compatible con Delta Chat) y responde a
+  comandos de texto (`/start`, `/restore`, `/status`…).
+- El estado del juego (recursos, edificios, investigación, naves, flotas) se
+  envía al jugador como un **payload JSON** dentro de una mini-app **XDC**.
+- El jugador toca botones en el XDC → el bot valida la acción contra el estado
+  real → actualiza su base de datos → devuelve el nuevo estado.
+- **Todo el juego es jugable sin salir del chat**, cifrado de extremo a extremo.
+
+<p align="center">
+  <img src="webxdc/img/banner.png" width="520" alt="Vista del XDC">
+</p>
+
+## 🎮 Características del juego
+
+| Área | Contenido |
+|---|---|
+| 🏗 Edificios | 10 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes) con niveles, costes exponenciales y colas |
+| 🔬 Ciencia | 5 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje) |
+| 🚀 Astillero | 4 tipos de naves con construcción en serie |
+| 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
+| ⚡ Economía | Producción por tiempo real, límites de almacén y eficiencia energética |
+| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping` |
+
+## 📖 Guías (todo desde el navegador, sin CLI)
+
+| Guía | Qué resuelve |
+|---|---|
+| [docs/GUIA_01_CUENTA_ARCANECHAT.md](docs/GUIA_01_CUENTA_ARCANECHAT.md) | Crear la cuenta del bot, credenciales y **enlace de invitación** |
+| [docs/GUIA_02_DESPLIEGUE_DEPLEXO.md](docs/GUIA_02_DESPLIEGUE_DEPLEXO.md) | Desplegar en **deplexo.com/dashboard** desde GitHub y ver los logs |
+| [docs/GUIA_03_DESPLIEGUE_WISPBYTE.md](docs/GUIA_03_DESPLIEGUE_WISPBYTE.md) | Desplegar en **wispbyte.com** 24/7 |
+| [docs/GUIA_04_ACTUALIZACIONES.md](docs/GUIA_04_ACTUALIZACIONES.md) | Cómo **actualizar** el bot tras cada cambio en GitHub |
+| [docs/GUIA_05_PRUEBAS_24H.md](docs/GUIA_05_PRUEBAS_24H.md) | Checklist de **pruebas de chat** y de funcionamiento 24 horas |
+| [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Flujo de comunicación bot ⇄ XDC y estructura del código |
+
+## 🚀 Arranque rápido (local, opcional)
+
+```bash
+pip install -r requirements.txt
+python bot.py serve
+```
+
+La primera vez el bot **crea su cuenta solo** en `arcanechat.me` e imprime en
+los logs el **correo, la contraseña y el enlace de invitación**. En Deplexo
+esos logs se leen desde el panel (paso a paso en la guía 02).
+
+Variables útiles (ver `.env.example`):
+
+| Variable | Descripción |
+|---|---|
+| `DC_ADDR` / `DC_PASSWORD` | Credenciales existentes (opcional; si se omiten se crean solas) |
+| `DC_ACCOUNT_QR` | QR de alta (por defecto `DCACCOUNT:https://arcanechat.me/new`) |
+| `XNOVA_HOME` | Carpeta de datos (por defecto `/data` si existe, si no `./data`) |
+| `XNOVA_BOT_NAME` / `XNOVA_BOT_STATUS` | Perfil visible del bot |
+
+## 🧪 Pruebas
+
+```bash
+python -m unittest discover -s tests
+```
+
+**59 pruebas** cubren: motor de juego (producción, costes, colas, flotas),
+persistencia, flujo completo del bot con RPC simulado (bienvenida → `/start`
+→ acciones del XDC → `/restore`, sin reprocesos tras reinicio) y formato del
+`.xdc` (estructura, tamaño, referencias y sintaxis JS).
+
+## 📁 Estructura
+
+```
+bot.py                 → punto de entrada (CLI deltabot-cli + eventos)
+xnova/game.py          → motor de juego puro (estado + acciones + tiempo)
+xnova/handlers.py      → bienvenida, comandos y acciones del XDC
+xnova/store.py         → persistencia SQLite (jugadores + serial de instancia)
+xnova/xdc.py           → empaquetado y validación del .xdc
+xnova/config.py        → rutas, entorno y textos
+webxdc/                → mini-app (index.html + manifest + iconos + banner)
+assets/                → icono del proyecto y avatar del bot
+tools/                 → generador de iconos e imágenes
+tests/                 → suite de pruebas
+docs/                  → guías de cuenta, despliegue y pruebas
+deplexo.yaml           → definición de despliegue para Deplexo
+Dockerfile             → imagen autocontenida (opcional)
+```
+
+## 🔐 Cifrado y privacidad
+
+El bot usa el protocolo de **Delta Chat** (Autocrypt/PGP sobre correo):
+cada chat con un jugador está cifrado de extremo a extremo, no hay servidor
+central de juego y la cuenta del bot es anónima (alta vía chatmail).
+
+## Licencia
+
+Código original de este repositorio. Los créditos del juego original xNova
+corresponden a sus autores; este port es un homenaje jugable.

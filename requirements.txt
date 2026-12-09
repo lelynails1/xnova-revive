@@ -1,0 +1,3 @@
+# Dependencias del bot XNova Revive
+# deltabot-cli trae deltachat2[full] → incluye el binario deltachat-rpc-server
+deltabot-cli==9.1.0

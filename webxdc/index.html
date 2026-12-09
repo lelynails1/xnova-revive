@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>XNova Revive</title>
+<script src="webxdc.js"></script>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#141b33; --panel2:#1b2444; --line:#273156;
+    --txt:#e8ecff; --dim:#93a0c8; --acc:#37e6a0; --warn:#ffcc66; --bad:#ff6b6b;
+    --metal:#c9d2e8; --cristal:#7fd7ff; --deuterio:#b78bff; --energia:#ffd75e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--txt);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding-bottom:64px;user-select:none;
+  }
+  img{display:block}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px}
+  /* ---------- cabecera ---------- */
+  header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0b1020 75%,rgba(11,16,32,.85))}
+  .banner{width:100%;height:86px;object-fit:cover;opacity:.9;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:8px;padding:8px 12px 4px}
+  .brand img{width:26px;height:26px;border-radius:7px}
+  .brand b{font-size:16px;letter-spacing:.4px}
+  .brand .puntos{margin-left:auto;font-size:12px;color:var(--warn);background:#2a2440;border:1px solid #453b6e;padding:3px 8px;border-radius:99px}
+  .recs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 10px 10px}
+  .rec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 6px;min-width:0}
+  .rec .top{display:flex;align-items:center;gap:5px}
+  .rec img{width:18px;height:18px;flex:none}
+  .rec .val{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rec .sub{font-size:10px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar{height:3px;border-radius:3px;background:#0a0e1c;margin-top:4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--acc)}
+  .bar.low i{background:var(--bad)}
+  .bar.mid i{background:var(--warn)}
+  /* ---------- pestañas ---------- */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);
+      background:#0d1326;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{background:none;color:var(--dim);border-radius:0;padding:8px 2px 7px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button img{width:22px;height:22px;opacity:.65}
+  nav button.on{color:var(--acc);background:#131a31}
+  nav button.on img{opacity:1}
+  /* ---------- contenido ---------- */
+  main{padding:10px 10px 16px;max-width:560px;margin:0 auto}
+  .banner-info{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+  .banner-info h3{font-size:13.5px;margin-bottom:3px}
+  .banner-info p{font-size:12px;color:var(--dim)}
+  .queue{display:flex;align-items:center;gap:9px;background:#182142;border:1px solid #2e3a6b;border-radius:12px;padding:9px 11px;margin-bottom:10px}
+  .queue img{width:34px;height:34px}
+  .queue .q-txt{flex:1;min-width:0}
+  .queue .q-txt b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .queue .q-txt span{font-size:11.5px;color:var(--dim)}
+  .queue .cd{font-variant-numeric:tabular-nums;font-weight:800;color:var(--warn);font-size:14px}
+  .queue .x{background:#3a2430;color:#ff9c9c;width:30px;height:30px;border-radius:9px;font-size:15px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media (max-width:360px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+  .card .head{display:flex;gap:8px;align-items:center}
+  .card .head img{width:38px;height:38px;border-radius:9px;background:#0d1326;padding:3px}
+  .card .head .t{min-width:0;flex:1}
+  .card .head b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .head .lv{font-size:11px;color:var(--acc);font-weight:700}
+  .card .desc{font-size:11px;color:var(--dim);min-height:26px}
+  .costs{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:700}
+  .costs span{display:inline-flex;align-items:center;gap:3px}
+  .costs img{width:13px;height:13px}
+  .costs .no{color:var(--bad)}
+  .costs .ok{color:var(--txt)}
+  .meta{font-size:10.5px;color:var(--dim);display:flex;justify-content:space-between;gap:6px}
+  .btn{background:var(--acc);color:#06231a;font-weight:800;padding:7px 10px;border-radius:9px;font-size:13px;width:100%}
+  .btn:active{transform:scale(.97)}
+  .btn.ghost{background:#232d55;color:var(--txt)}
+  .btn.warn{background:#4a3a1c;color:var(--warn)}
+  .btn[disabled]{background:#1d2547;color:#5b668f;cursor:default;transform:none}
+  .req{font-size:10.5px;color:var(--bad)}
+  .qty{display:flex;gap:6px;align-items:center}
+  .qty input{width:64px;background:#0d1326;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px;text-align:center;font:inherit;font-size:13px}
+  .qty .mini{background:#232d55;color:var(--txt);padding:6px 9px;border-radius:8px;font-size:12px;font-weight:700}
+  /* flota */
+  .ship-row{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+  .ship-row img{width:34px;height:34px}
+  .ship-row .t{flex:1;min-width:0}
+  .ship-row .t b{font-size:13px;display:block}
+  .ship-row .t span{font-size:11px;color:var(--dim)}
+  .fleet{display:flex;align-items:center;gap:9px;background:#151d3b;border:1px solid #2e3a6b;border-radius:12px;padding:9px 11px;margin-bottom:8px}
+  .fleet img{width:30px;height:30px}
+  .viaje{background:#182142;border:1px dashed #3d4b85;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:12.5px}
+  .viaje b{color:var(--acc)}
+  /* ayuda */
+  .help h3{font-size:14px;margin:12px 0 6px;color:var(--acc)}
+  .help p,.help li{font-size:13px;color:#c6cdf0}
+  .help ul{padding-left:18px;display:grid;gap:3px}
+  .help .cmd{background:#0d1326;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:4px 0;font-size:12.5px}
+  /* toasts y estados */
+  #toasts{position:fixed;left:10px;right:10px;bottom:70px;z-index:20;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+  .toast{background:#202a52;border:1px solid #3d4b85;color:var(--txt);border-radius:10px;padding:9px 12px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.4);animation:in .18s ease}
+  .toast.err{border-color:#7a3b46;background:#38202b;color:#ffb3b3}
+  .toast.ok{border-color:#2c6b52;background:#153527}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  #waiting{display:none;text-align:center;padding:48px 18px}
+  #waiting img{width:84px;height:84px;margin:0 auto 14px;border-radius:20px;opacity:.9}
+  #waiting h2{font-size:17px;margin-bottom:6px}
+  #waiting p{color:var(--dim);font-size:13px;margin-bottom:16px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #3d4b85;border-top-color:var(--acc);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .rename{display:flex;gap:6px;margin-top:2px}
+  .rename input{flex:1;background:#0d1326;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 9px;font:inherit;font-size:13px}
+  .footnote{font-size:10.5px;color:#5b668f;text-align:center;margin-top:14px}
+</style>
+</head>
+<body>
+
+<div id="waiting">
+  <img src="icon.png" alt="XNova">
+  <h2>Conectando con tu imperio…</h2>
+  <p>El bot aún no ha enviado el estado del juego.<br>Si llevas rato aquí, pulsa el botón:</p>
+  <button class="btn" style="max-width:260px;margin:0 auto" onclick="askState(true)">🔄 Solicitar estado</button>
+</div>
+
+<header id="app" style="display:none">
+  <img class="banner" src="img/banner.png" alt="">
+  <div class="brand">
+    <img src="icon.png" alt="">
+    <b>XNova Revive</b>
+    <span class="puntos" id="puntos">⭐ 0</span>
+  </div>
+  <div class="recs" id="recs"></div>
+</header>
+
+<main id="content"></main>
+
+<nav id="tabs">
+  <button data-tab="edificios" class="on"><img src="img/ed_mina_metal.png" alt="">Edificios</button>
+  <button data-tab="investigacion"><img src="img/tc_energia.png" alt="">Ciencia</button>
+  <button data-tab="naves"><img src="img/nv_carguero.png" alt="">Astillero</button>
+  <button data-tab="flota"><img src="img/nv_explorador.png" alt="">Flota</button>
+  <button data-tab="ayuda"><img src="img/tc_blindaje.png" alt="">Ayuda</button>
+</nav>
+
+<div id="toasts"></div>
+
+<script>
+"use strict";
+/* XNova Revive — mini-app webxdc (render puro; el estado vive en el bot) */
+
+var S = null;              // último estado recibido del bot
+var tab = "edificios";
+var offset = 0;            // reloj del servidor - reloj local (segundos)
+var lastSend = 0;          // ms de la última actualización enviada
+var lastAsk = 0;           // ms de la última petición de estado
+var pendiente = false;     // hay una acción en vuelo
+var cantidades = {};       // cantidades seleccionadas por nave (UI)
+var flotaSel = {};         // naves seleccionadas para la expedición (UI)
+
+/* ---------------- utilidades ---------------- */
+function $(sel){ return document.querySelector(sel); }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+function ahora(){ return Math.floor(Date.now()/1000) + offset; }
+function fmtT(s){
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s/60) + "m " + (s%60) + "s";
+  return Math.floor(s/3600) + "h " + Math.floor((s%3600)/60) + "m";
+}
+function fmtN(v){
+  v = Math.floor(v);
+  if (v >= 1e6) return (v/1e6).toFixed(2).replace(/\.?0+$/,"") + "M";
+  if (v >= 1e4) return (v/1e3).toFixed(1).replace(/\.0$/,"") + "k";
+  return String(v);
+}
+function toast(txt, tipo){
+  var d = document.createElement("div");
+  d.className = "toast" + (tipo ? " " + tipo : "");
+  d.textContent = txt;
+  $("toasts").appendChild(d);
+  setTimeout(function(){ d.remove(); }, 3400);
+}
+function send(payload, minGap){
+  var now = Date.now();
+  minGap = minGap || 1000;
+  if (now - lastSend < minGap) { toast("Espera un momento antes de la próxima acción…"); return false; }
+  lastSend = now;
+  try { window.webxdc.sendUpdate({payload: payload}, ""); }
+  catch(e) { toast("No se pudo enviar la acción: " + e, "err"); return false; }
+  pendiente = true;
+  setTimeout(function(){ pendiente = false; }, 900);
+  return true;
+}
+function askState(force){
+  var now = Date.now();
+  if (!force && now - lastAsk < 8000) return;
+  lastAsk = now;
+  send({accion:"pedir_estado"}, 0);
+}
+function reqTxt(req){
+  if (!req || !Object.keys(req).length) return "";
+  var nombres = {mina_metal:"Mina de Metal", mina_crystal:"Mina de Cristal",
+    sintr_deuterio:"Sintetizador", planta_solar:"Planta Solar",
+    centro_investigacion:"Centro de Investigación", fabrica_roboticas:"Fábrica de Robots",
+    astillero:"Astillero", almacen_metal:"Almacén Metal", almacen_cristal:"Almacén Cristal",
+    almacen_deuterio:"Tanque Deuterio", tecnologia_energia:"Tec. Energía",
+    tecnologia_combustion:"Tec. Combustión", tecnologia_impulso:"Tec. Impulso",
+    tecnologia_laser:"Tec. Láser", tecnologia_blindaje:"Tec. Blindaje"};
+  var partes = [];
+  for (var k in req) partes.push((nombres[k]||k) + " Nv " + req[k]);
+  return "Requiere: " + partes.join(", ");
+}
+function costeHTML(c, label){
+  if (!c) return "";
+  var rec = S ? S.recursos : null;
+  var cols = {metal:"metal", cristal:"cristal", deuterio:"deuterio"};
+  var h = '<div class="costs">';
+  ["metal","cristal","deuterio"].forEach(function(r){
+    var v = c[r] || 0;
+    if (!v) return;
+    var falta = rec && rec[r] < v;
+    h += '<span class="' + (falta?"no":"ok") + '"><img src="img/rec_'+r+'.png" alt="'+r+'">' +
+         fmtN(v) + "</span>";
+  });
+  h += "</div>";
+  return h;
+}
+
+/* ---------------- envío de acciones ---------------- */
+function accion(a, minGap, el){
+  if (pendiente) { toast("Procesando tu anterior acción…"); return false; }
+  var ok = send(a, minGap || 1000);
+  if (ok && el && el.tagName === "BUTTON") el.disabled = true;
+  return ok;
+}
+
+/* ---------------- render ---------------- */
+function renderRecs(){
+  var r = S.recursos;
+  var items = [
+    {k:"metal", v:r.metal, cap:r.capacidad.metal, p:r.produccion.metal, t:"Metal"},
+    {k:"cristal", v:r.cristal, cap:r.capacidad.cristal, p:r.produccion.cristal, t:"Cristal"},
+    {k:"deuterio", v:r.deuterio, cap:r.capacidad.deuterio, p:r.produccion.deuterio, t:"Deuterio"},
+    {k:"energia", v:r.energia.producida, cap:Math.max(r.energia.usada,1), p:0,
+     t:"Energía " + Math.round(r.energia.factor*100) + "%"}
+  ];
+  $("recs").innerHTML = items.map(function(it){
+    var pct = Math.min(100, 100 * it.v / it.cap);
+    var cls = pct > 95 ? "low" : (pct > 80 ? "mid" : "");
+    var sub = it.k === "energia"
+      ? fmtN(r.energia.producida) + " / " + fmtN(r.energia.usada)
+      : "+" + fmtN(it.p) + "/h · " + fmtN(it.cap);
+    return '<div class="rec" title="' + it.t + '">' +
+      '<div class="top"><img src="img/rec_' + it.k + '.png" alt="">' +
+      '<span class="val">' + fmtN(it.v) + "</span></div>" +
+      '<div class="sub">' + sub + "</div>" +
+      '<div class="bar ' + cls + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
+  }).join("");
+  $("puntos").textContent = "⭐ " + fmtN(S.jugador.puntos);
+}
+
+function colaHTML(){
+  var h = "";
+  var ce = S.cola_edificio;
+  if (ce) {
+    var ed = S.edificios.filter(function(e){ return e.id === ce.id; })[0];
+    h += '<div class="queue"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
+      '<div class="q-txt"><b>Construyendo: ' + esc(ed?ed.nombre:ce.id) + " Nv " + ce.nivel + "</b>" +
+      "<span>Nivel en curso…</span></div>" +
+      '<span class="cd" data-fin="' + ce.fin + '">…</span>' +
+      '<button class="x" data-act="cancelar" data-cola="edificio" title="Cancelar (75% reembolso)">✕</button></div>';
+  }
+  var ci = S.cola_investigacion;
+  if (ci) {
+    var tc = S.investigaciones.filter(function(e){ return e.id === ci.id; })[0];
+    h += '<div class="queue"><img src="' + (tc?tc.icono:"img/tc_energia.png") + '" alt="">' +
+      '<div class="q-txt"><b>Investigando: ' + esc(tc?tc.nombre:ci.id) + " Nv " + ci.nivel + "</b>" +
+      "<span>Trabajo en el laboratorio…</span></div>" +
+      '<span class="cd" data-fin="' + ci.fin + '">…</span>' +
+      '<button class="x" data-act="cancelar" data-cola="investigacion" title="Cancelar (75% reembolso)">✕</button></div>';
+  }
+  var cn = S.cola_naves || [];
+  if (cn.length) {
+    var n0 = cn[0];
+    var nv = S.naves.filter(function(e){ return e.id === n0.id; })[0];
+    h += '<div class="queue"><img src="' + (nv?nv.icono:"img/nv_carguero.png") + '" alt="">' +
+      '<div class="q-txt"><b>Astillero: ' + n0.cant + "× " + esc(nv?nv.nombre:n0.id) + "</b>" +
+      "<span>" + (cn.length > 1 ? "+" + (cn.length-1) + " pedido(s) más en cola" : "En construcción") + "</span></div>" +
+      '<span class="cd" data-fin="' + n0.fin + '">…</span>' +
+      '<button class="x" data-act="cancelar" data-cola="naves" title="Cancelar (75% reembolso)">✕</button></div>';
+  }
+  return h;
+}
+
+function cardEdificio(e){
+  var sig = e.siguiente;
+  var ocupado = !!S.cola_edificio;
+  var puede = sig && !ocupado;
+  var btn = !sig ? '<button class="btn" disabled>Máximo</button>'
+    : ocupado ? '<button class="btn" disabled>Cola ocupada</button>'
+    : '<button class="btn" data-act="construir" data-id="' + e.id + '">Construir</button>';
+  var tiempo = sig ? '<span>⏱ ' + fmtT(sig.tiempo) + "</span>" : "";
+  return '<div class="card">' +
+    '<div class="head"><img src="' + e.icono + '" alt=""><div class="t">' +
+    "<b>" + esc(e.nombre) + '</b><span class="lv">Nivel ' + e.nivel + " / " + e.max + "</span></div></div>" +
+    '<div class="desc">' + esc(e.desc) + "</div>" +
+    (sig ? costeHTML(sig.coste) : "") +
+    '<div class="meta">' + tiempo + "<span>" + (e.nivel ? "+" + fmtN(produccionEdificio(e)) : "") + "</span></div>" +
+    (Object.keys(e.requisitos||{}).length && !cumple(e.requisitos) ? '<div class="req">' + reqTxt(e.requisitos) + "</div>" : "") +
+    btn + "</div>";
+}
+function cumple(req){
+  var niveles = {};
+  S.edificios.forEach(function(e){ niveles[e.id] = e.nivel; });
+  S.investigaciones.forEach(function(e){ niveles[e.id] = e.nivel; });
+  for (var k in req) if ((niveles[k]||0) < req[k]) return false;
+  return true;
+}
+function produccionEdificio(e){
+  var map = {mina_metal:"metal", mina_crystal:"cristal", sintr_deuterio:"deuterio"};
+  return map[e.id] ? S.recursos.produccion[map[e.id]] : 0;
+}
+
+function renderEdificios(){
+  return colaHTML() +
+    '<div class="banner-info"><h3>🏗 Edificios de tu planeta</h3>' +
+    "<p>Mejora minas, energía y estructuras. Solo un edificio a la vez; la Fábrica de Robots acelera todo.</p></div>" +
+    '<div class="grid">' + S.edificios.map(cardEdificio).join("") + "</div>";
+}
+
+function cardTecnologia(e){
+  var sig = e.siguiente;
+  var ocupado = !!S.cola_investigacion;
+  var btn = !sig ? '<button class="btn" disabled>Máximo</button>'
+    : ocupado ? '<button class="btn" disabled>Cola ocupada</button>'
+    : '<button class="btn" data-act="investigar" data-id="' + e.id + '">Investigar</button>';
+  var tiempo = sig ? '<span>⏱ ' + fmtT(sig.tiempo) + "</span>" : "";
+  return '<div class="card">' +
+    '<div class="head"><img src="' + e.icono + '" alt=""><div class="t">' +
+    "<b>" + esc(e.nombre) + '</b><span class="lv">Nivel ' + e.nivel + " / " + e.max + "</span></div></div>" +
+    '<div class="desc">' + esc(e.desc) + "</div>" +
+    (sig ? costeHTML(sig.coste) : "") +
+    '<div class="meta">' + tiempo + "<span></span></div>" +
+    (Object.keys(e.requisitos||{}).length && !cumple(e.requisitos) ? '<div class="req">' + reqTxt(e.requisitos) + "</div>" : "") +
+    btn + "</div>";
+}
+function renderInvestigacion(){
+  var lab = S.edificios.filter(function(e){ return e.id === "centro_investigacion"; })[0];
+  return colaHTML() +
+    '<div class="banner-info"><h3>🔬 Centro de Investigación</h3>' +
+    "<p>Nivel actual del laboratorio: <b>" + (lab ? lab.nivel : 0) + "</b>. " +
+    "Sin laboratorio (Nv 1) no puedes investigar nada.</p></div>" +
+    '<div class="grid">' + S.investigaciones.map(cardTecnologia).join("") + "</div>";
+}
+
+function renderNaves(){
+  var h = colaHTML();
+  h += '<div class="banner-info"><h3>🚀 Astillero</h3>' +
+    "<p>Construye naves en serie (una orden a la vez). Las naves transportan botín en las expediciones.</p></div>";
+  h += S.naves.map(function(n){
+    var cant = cantidades[n.id] || 1;
+    var coste = {};
+    for (var k in n.coste) coste[k] = n.coste[k] * cant;
+    var reqMal = !cumple(n.requisitos);
+    return '<div class="ship-row"><img src="' + n.icono + '" alt="">' +
+      '<div class="t"><b>' + esc(n.nombre) + " · <span style=\"color:var(--acc)\">" + n.disponible + " listas</span></b>" +
+      "<span>" + esc(n.desc) + " · ⏱ " + fmtT(n.tiempo_unit) + "/ud</span></div>" +
+      '<div class="qty"><button class="mini" data-act="qty" data-id="' + n.id + '" data-d="-1">−</button>' +
+      '<input id="q_' + n.id + '" type="number" min="1" max="500" value="' + cant + '" data-act="qtyinput" data-id="' + n.id + '">' +
+      '<button class="mini" data-act="qty" data-id="' + n.id + '" data-d="1">+</button></div></div>' +
+      '<div class="card" style="margin:-4px 0 8px;padding-top:6px">' +
+      costeHTML(coste) +
+      (reqMal ? '<div class="req">' + reqTxt(n.requisitos) + "</div>" : "") +
+      '<button class="btn" data-act="nave" data-id="' + n.id + '"' + (reqMal ? " disabled" : "") + ">" +
+      "Construir " + cant + "× (" + fmtT(n.tiempo_unit * cant) + ")</button></div>";
+  }).join("");
+  return h;
+}
+
+function renderFlota(){
+  var h = "";
+  if (S.ultimo_viaje) {
+    h += '<div class="viaje">🛸 <b>Último viaje:</b> ' + esc(S.ultimo_viaje.texto) + "</div>";
+  }
+  (S.flotas || []).forEach(function(f){
+    var partes = [];
+    for (var k in f.naves) partes.push(f.naves[k] + "× " + k);
+    h += '<div class="fleet"><img src="img/nv_explorador.png" alt="">' +
+      '<div class="q-txt" style="flex:1"><b>Expedición #' + f.id + "</b>" +
+      "<span>" + esc(partes.join(", ")) + " · de vuelta en</span></div>" +
+      '<span class="cd" data-fin="' + f.fin + '">…</span></div>';
+  });
+  h += '<div class="banner-info"><h3>🛰 Expediciones</h3>' +
+    "<p>Manda naves al espacio profundo: traen recursos (y algún percance). " +
+    "Cuantas más naves y sondas, mayor el botín. Duración base: 30 min.</p></div>";
+
+  var seleccion = 0;
+  h += S.naves.map(function(n){
+    var sel = flotaSel[n.id] || 0;
+    if (sel > n.disponible) sel = flotaSel[n.id] = n.disponible;
+    seleccion += sel;
+    if (!n.disponible && !sel) return "";
+    return '<div class="ship-row"><img src="' + n.icono + '" alt="">' +
+      '<div class="t"><b>' + esc(n.nombre) + "</b><span>Disponibles: " + n.disponible +
+      " · carga " + fmtN(n.capacidad) + "</span></div>" +
+      '<div class="qty"><button class="mini" data-act="fsel" data-id="' + n.id + '" data-d="-1">−</button>' +
+      '<input type="number" min="0" max="' + n.disponible + '" value="' + sel + '" data-act="finput" data-id="' + n.id + '">' +
+      '<button class="mini" data-act="fsel" data-id="' + n.id + '" data-d="1">+</button>' +
+      '<button class="mini" data-act="fall" data-id="' + n.id + '">Todos</button></div></div>';
+  }).join("");
+
+  h += '<button class="btn" style="margin-top:6px" data-act="expedicion"' +
+    (seleccion ? "" : " disabled") + ">🚀 Lanzar expedición" +
+    (seleccion ? " (" + seleccion + " naves)" : "") + "</button>";
+  if (!seleccion) h += '<p class="footnote">Selecciona al menos una nave para salir a explorar.</p>';
+  return h;
+}
+
+function renderAyuda(){
+  return '<div class="help">' +
+    '<div class="banner-info"><h3>👽 ¿Cómo se juega?</h3>' +
+    "<p>Eres el comandante de un planeta. Produce recursos, mejora tu imperio, " +
+    "investiga tecnología y lanza expediciones. ¡Todo desde este chat!</p></div>" +
+    "<h3>📜 Reglas sencillas</h3><ul>" +
+    "<li>Construye minas y plantas para producir recursos.</li>" +
+    "<li>Mejora el Centro de Investigación y desbloquea tecnologías.</li>" +
+    "<li>Construye naves y manda expediciones para traer botín.</li>" +
+    "<li>Respeta a los demás: sin ataques ni spam.</li>" +
+    "<li>Un imperio por jugador.</li></ul>" +
+    "<h3>💬 Comandos del chat</h3>" +
+    '<div class="cmd"><b>/start</b> — crea tu imperio y recibe este XDC</div>' +
+    '<div class="cmd"><b>/restore</b> — restaura el XDC si lo pierdes</div>' +
+    '<div class="cmd"><b>/status</b> — resumen de tu imperio en texto</div>' +
+    '<div class="cmd"><b>/rules</b> — reglas · <b>/help</b> — ayuda</div>' +
+    '<div class="cmd"><b>/invite</b> — enlace para invitar a amigos</div>' +
+    "<h3>👤 Tu imperio</h3>" +
+    '<p>Comandante: <b>' + esc(S.jugador.nombre) + "</b> · ⭐ " + fmtN(S.jugador.puntos) +
+    " puntos · 🛸 " + S.jugador.viajes + " expediciones</p>" +
+    '<div class="rename"><input id="nuevoNombre" maxlength="30" placeholder="Nuevo nombre del imperio">' +
+    '<button class="btn ghost" style="width:auto;padding:7px 12px" data-act="renombrar">Cambiar</button></div>' +
+    '<p class="footnote">XNova Revive v1 · juego por webxdc dentro de Delta Chat / ArcaneChat</p>' +
+    "</div>";
+}
+
+function render(){
+  if (!S) {
+    $("waiting").style.display = "block";
+    $("app").style.display = "none";
+    $("content").style.display = "none";
+    document.getElementById("tabs").style.display = "none";
+    return;
+  }
+  $("waiting").style.display = "none";
+  $("app").style.display = "";
+  $("content").style.display = "";
+  document.getElementById("tabs").style.display = "";
+  renderRecs();
+  var html =
+    tab === "edificios" ? renderEdificios() :
+    tab === "investigacion" ? renderInvestigacion() :
+    tab === "naves" ? renderNaves() :
+    tab === "flota" ? renderFlota() : renderAyuda();
+  $("content").innerHTML = html;
+  tick();
+}
+
+/* ---------------- cuenta atrás ---------------- */
+var avisosVistos = 0;
+function tick(){
+  var t = ahora();
+  var caducados = false;
+  document.querySelectorAll("[data-fin]").forEach(function(el){
+    var fin = parseInt(el.getAttribute("data-fin"), 10);
+    var reste = fin - t;
+    el.textContent = fmtT(reste);
+    if (reste <= 0) caducados = true;
+  });
+  if (caducados) askState(false);
+}
+setInterval(tick, 1000);
+
+/* ---------------- eventos de UI ---------------- */
+document.addEventListener("click", function(ev){
+  var el = ev.target.closest("[data-act], [data-tab]");
+  if (!el) return;
+  if (el.hasAttribute("data-tab")) {
+    tab = el.getAttribute("data-tab");
+    document.querySelectorAll("#tabs button").forEach(function(b){
+      b.classList.toggle("on", b.getAttribute("data-tab") === tab);
+    });
+    render();
+    return;
+  }
+  var act = el.getAttribute("data-act");
+  var id = el.getAttribute("data-id");
+  if (act === "construir") accion({accion:"construir", edificio_id:id}, 1000, el);
+  else if (act === "investigar") accion({accion:"investigar", tech_id:id}, 1000, el);
+  else if (act === "nave") {
+    var input = $("q_" + id);
+    var cant = Math.max(1, Math.min(500, parseInt(input && input.value, 10) || 1));
+    accion({accion:"nave", nave_id:id, cantidad:cant}, 1000, el);
+  }
+  else if (act === "qty") {
+    var i2 = $("q_" + id);
+    var v = Math.max(1, Math.min(500, (parseInt(i2 && i2.value, 10) || 1) + parseInt(el.getAttribute("data-d"), 10)));
+    cantidades[id] = v;
+    if (i2) i2.value = v;
+    render();
+  }
+  else if (act === "fsel") {
+    var ship = null;
+    S.naves.forEach(function(n){ if (n.id === id) ship = n; });
+    var max = ship ? ship.disponible : 0;
+    var cur = flotaSel[id] || 0;
+    cur = Math.max(0, Math.min(max, cur + parseInt(el.getAttribute("data-d"), 10)));
+    flotaSel[id] = cur;
+    render();
+  }
+  else if (act === "fall") {
+    var sh2 = null;
+    S.naves.forEach(function(n){ if (n.id === id) sh2 = n; });
+    flotaSel[id] = sh2 ? sh2.disponible : 0;
+    render();
+  }
+  else if (act === "expedicion") {
+    var sel = {};
+    var total = 0;
+    for (var k in flotaSel) { if (flotaSel[k] > 0) { sel[k] = flotaSel[k]; total += flotaSel[k]; } }
+    if (!total) { toast("Selecciona al menos una nave", "err"); return; }
+    if (accion({accion:"expedicion", naves:sel}, 1000, el)) {
+      flotaSel = {};
+      toast("Expedición lanzada 🚀", "ok");
+      setTimeout(function(){ render(); }, 1200);
+    }
+  }
+  else if (act === "cancelar") accion({accion:"cancelar", cola:el.getAttribute("data-cola")}, 1000, el);
+  else if (act === "pedir") askState(true);
+  else if (act === "renombrar") {
+    var nn = $("nuevoNombre");
+    var nombre = nn && nn.value.trim();
+    if (!nombre) { toast("Escribe un nombre", "err"); return; }
+    accion({accion:"renombrar", nombre:nombre}, 1000, el);
+  }
+});
+
+document.addEventListener("input", function(ev){
+  var el = ev.target;
+  if (!el || !el.getAttribute) return;
+  var act = el.getAttribute("data-act");
+  if (act === "qtyinput") cantidades[el.getAttribute("data-id")] = Math.max(1, Math.min(500, parseInt(el.value, 10) || 1));
+  if (act === "finput") flotaSel[el.getAttribute("data-id")] = Math.max(0, parseInt(el.value, 10) || 0);
+});
+
+/* ---------------- recepción de estado del bot ---------------- */
+window.webxdc.setUpdateListener(function(update){
+  var p = update.payload;
+  if (!p || p.tipo !== "estado") return;   // acciones u otros payloads: ignorar
+  S = p;
+  offset = S.t - Math.floor(Date.now()/1000);
+  render();
+  if (update.serial === update.max_serial) {
+    (S.avisos || []).forEach(function(a){ toast(a, "err"); });
+  }
+}, 0);
+</script>
+</body>
+</html>

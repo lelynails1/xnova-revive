@@ -1,0 +1,406 @@
+"""Pruebas del flujo completo del bot con un RPC falso.
+
+Simulan la conversación real: bienvenida tras verificar cifrado, /start con
+envío del XDC, acciones del XDC (construir), comandos de texto, /restore y
+el no-reproceso de acciones tras un reinicio.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from xnova import game
+from xnova.handlers import GameBot
+from xnova.store import Store
+from xnova.xdc import build_xdc
+
+logging.basicConfig(level=logging.CRITICAL)
+
+
+class FakeRpc:
+    """Doble de prueba con la superficie mínima de RPC que usa GameBot."""
+
+    def __init__(self):
+        self.enviados: list[tuple[int, object]] = []  # (chat_id, MessageData)
+        self.actualizaciones: dict[int, list[dict]] = {}
+        self.serial = 0
+        self.mensajes: dict[int, SimpleNamespace] = {}
+        self.xdc_ids: list[int] = []  # msg_id crudos de los XDC enviados
+        self._next_msg = 1000
+        self.contacto = SimpleNamespace(
+            address="jugador@arcanechat.me",
+            name="Ana",
+            name_and_addr="Ana <jugador@arcanechat.me>",
+            is_bot=False,
+        )
+
+    # -- envíos -----------------------------------------------------------
+    def send_msg(self, accid: int, chat_id: int, data) -> int:
+        mid = self._next_msg
+        self._next_msg += 1
+        self.enviados.append((chat_id, data))
+        es_xdc = bool(getattr(data, "file", None))
+        self.mensajes[mid] = SimpleNamespace(
+            chat_id=chat_id,
+            text=getattr(data, "text", "") or "",
+            sender=self.contacto,
+            view_type="Webxdc" if es_xdc else "Text",
+            file=getattr(data, "file", None),
+        )
+        if es_xdc:
+            self.xdc_ids.append(mid)
+        return mid
+
+    def send_webxdc_status_update(self, accid: int, msg_id: int, update_str: str, descr) -> None:
+        upd = json.loads(update_str)
+        self.serial += 1
+        item = dict(upd)
+        item["serial"] = self.serial
+        self.actualizaciones.setdefault(msg_id, []).append(item)
+
+    def get_webxdc_status_updates(self, accid: int, msg_id: int, last: int) -> str:
+        nuevos = [
+            u for u in self.actualizaciones.get(msg_id, []) if int(u.get("serial", 0)) > last
+        ]
+        return json.dumps({"updates": nuevos})
+
+    def get_message(self, accid: int, msg_id: int):
+        return self.mensajes[msg_id]
+
+    # -- contactos / securejoin -------------------------------------------
+    def get_chat_securejoin_qr_code(self, accid: int, chat_id) -> str:
+        return "https://arcanechat.me/#qrprueba"
+
+    def create_chat_by_contact_id(self, accid: int, contact_id: int) -> int:
+        return 42
+
+    def get_contact(self, accid: int, contact_id: int):
+        return self.contacto
+
+    # -- utilidades de prueba ---------------------------------------------
+    def simular_accion_xdc(self, msg_id: int, payload: dict) -> None:
+        """El usuario pulsa un botón en el XDC: llega una actualización."""
+        self.serial += 1
+        self.actualizaciones.setdefault(msg_id, []).append(
+            {"payload": payload, "serial": self.serial}
+        )
+
+    def textos(self, chat_id: int) -> list[str]:
+        return [
+            d.text for c, d in self.enviados if c == chat_id and getattr(d, "text", None)
+        ]
+
+    def xdc_enviados(self, chat_id: int) -> list:
+        return [
+            d
+            for c, d in self.enviados
+            if c == chat_id and getattr(d, "file", None) and str(d.file).endswith(".xdc")
+        ]
+
+    def ultima_actualizacion(self, msg_id: int) -> dict:
+        return self.actualizaciones[msg_id][-1]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        home = self.tmp.name
+        self.store = Store(str(Path(home) / "xnova.db"))
+        self.xdc = build_xdc(home)
+        self.rpc = FakeRpc()
+        self.log = logging.getLogger("test")
+        self.bot = GameBot(self.rpc, self.log, self.store, self.xdc)
+        self.chat = 7
+
+    def k(self, ident):
+        """Clave namespaced igual que la usa GameBot (accid=1 en las pruebas)."""
+        return GameBot._clave(1, ident)
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+
+class TestBienvenida(Base):
+    def test_securejoin_envia_bienvenida_con_reglas_y_start(self):
+        self.bot.on_securejoin(1, 555)
+        textos = self.rpc.textos(42)
+        self.assertEqual(len(textos), 1)
+        t = textos[0]
+        self.assertIn("Bienvenido a XNova Revive", t)
+        self.assertIn("reglas", t)
+        self.assertIn("/start", t)
+
+    def test_bienvenida_una_sola_vez(self):
+        self.bot.on_securejoin(1, 555)
+        msg = SimpleNamespace(
+            chat_id=42, text="hola", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.on_mensaje(1, msg)
+        # la segunda bienvenida no se repite; solo la respuesta al saludo
+        textos = self.rpc.textos(42)
+        self.assertEqual(sum("Bienvenido" in t for t in textos), 1)
+
+    def test_primer_mensaje_sin_qr_tambien_saluda(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="hola bot", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.on_mensaje(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("Bienvenido" in t for t in textos))
+        self.assertTrue(any("/start" in t for t in textos))
+
+    def test_comando_desconocido(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/foo", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.on_mensaje(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("no reconocido" in t for t in textos))
+        self.assertTrue(any("/help" in t for t in textos))
+
+
+class TestStartYRestore(Base):
+    def _start(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return msg
+
+    def test_start_crea_imperio_y_envia_xdc_con_estado(self):
+        self._start()
+        xdcs = self.rpc.xdc_enviados(self.chat)
+        self.assertEqual(len(xdcs), 1)
+        self.assertIn("XDC", xdcs[0].text)
+        self.assertEqual(Path(xdcs[0].file).name, "xnova.xdc")
+        # el estado se envió como actualización del XDC recién enviado
+        msg_id = self.rpc.xdc_ids[-1]
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        self.assertEqual(upd["payload"]["tipo"], "estado")
+        self.assertIn("summary", upd)
+        self.assertIsNotNone(self.store.get_jugador(self.k(self.chat)))
+
+    def test_start_dos_veces_no_duplica_imperio(self):
+        self._start()
+        n_mensajes = len(self.rpc.enviados)
+        self._start()
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("ya existe" in t for t in textos))
+        # solo un XDC más como mucho, nunca un imperio nuevo
+        j = self.store.get_jugador(self.k(self.chat))
+        self.assertEqual(j["estado"]["recursos"]["metal"], game.CREACION_RECURSOS["metal"])
+
+    def test_restore_reenvia_xdc_conservando_estado(self):
+        self._start()
+        # modificamos el imperio
+        j = self.store.get_jugador(self.k(self.chat))
+        j["estado"]["edificios"]["mina_metal"] = 4
+        self.store.guardar_estado(self.k(self.chat), j["estado"])
+        antes = len(self.rpc.xdc_enviados(self.chat))
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/restore", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_restore(1, msg)
+        xdcs = self.rpc.xdc_enviados(self.chat)
+        self.assertEqual(len(xdcs), antes + 1)
+        msg_id = self.rpc.xdc_ids[-1]
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        mina = [e for e in upd["payload"]["edificios"] if e["id"] == "mina_metal"][0]
+        self.assertEqual(mina["nivel"], 4)
+
+    def test_restore_sin_imperio(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/restore", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_restore(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("/start" in t for t in textos))
+
+
+class TestAccionesXDC(Base):
+    def _start(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return self.rpc.xdc_ids[-1]
+
+    def test_construir_descuenta_y_empuja_estado(self):
+        msg_id = self._start()
+        serial_antes = len(self.rpc.actualizaciones[msg_id])
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+        j = self.store.get_jugador(self.k(self.chat))
+        self.assertIsNotNone(j["estado"]["cola_edificio"])
+        self.assertLess(
+            j["estado"]["recursos"]["metal"], game.CREACION_RECURSOS["metal"]
+        )
+        # se empujó un nuevo estado al XDC
+        self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        self.assertEqual(upd["payload"]["tipo"], "estado")
+        self.assertEqual(upd["payload"]["cola_edificio"]["id"], "mina_metal")
+
+    def test_accion_invalida_genera_aviso(self):
+        msg_id = self._start()
+        # sin recursos para la fábrica de robots
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "fabrica_roboticas"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        self.assertEqual(upd["payload"]["tipo"], "estado")
+        self.assertTrue(upd["payload"]["avisos"])
+        self.assertIn("Requiere", upd["payload"]["avisos"][0])
+
+    def test_no_reproceso_tras_reinicio(self):
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+        metal_tras_accion = self.store.get_jugador(self.k(self.chat))["estado"]["recursos"]["metal"]
+        serial = self.store.get_instancia(self.k(msg_id))["ultimo_serial"]
+        self.assertGreater(serial, 0)
+
+        # "reinicio": nuevo GameBot + Store sobre la misma BD
+        store2 = Store(self.store.db_path)
+        bot2 = GameBot(self.rpc, self.log, store2, self.xdc)
+        n_updates = len(self.rpc.actualizaciones[msg_id])
+        bot2.on_webxdc_update(1, msg_id)
+        # no hubo nuevas acciones → no se empuja estado ni se tocan recursos
+        self.assertEqual(len(self.rpc.actualizaciones[msg_id]), n_updates)
+        self.assertEqual(
+            store2.get_jugador(self.k(self.chat))["estado"]["recursos"]["metal"],
+            metal_tras_accion,
+        )
+        store2.close()
+
+    def test_update_de_instancia_nueva_se_vincula(self):
+        # instancia enviada por otro medio (p. ej. base de datos restaurada):
+        # la primera actualización la vincula automáticamente a su chat
+        self._start()
+        otro = self.rpc.send_msg(1, self.chat, SimpleNamespace(file=self.xdc, text="copia"))
+        self.rpc.simular_accion_xdc(otro, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, otro)
+        inst = self.store.get_instancia(self.k(otro))
+        self.assertIsNotNone(inst)
+        self.assertEqual(inst["chat_id"], self.k(self.chat))
+        # y el estado se empujó a esa instancia
+        self.assertEqual(self.rpc.ultima_actualizacion(otro)["payload"]["tipo"], "estado")
+
+    def test_update_sin_imperio_se_ignora(self):
+        # un XDC de un chat sin /start no debe provocar errores
+        mid = self.rpc.send_msg(1, 99, SimpleNamespace(file=self.xdc, text="x"))
+        self.rpc.simular_accion_xdc(mid, {"accion": "construir", "edificio_id": "mina_metal"})
+        self.bot.on_webxdc_update(1, mid)  # no lanza excepción
+        self.assertIsNone(self.store.get_jugador(self.k(99)))
+
+
+class TestComandosTexto(Base):
+    def _start(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+
+    def test_status(self):
+        self._start()
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/status", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_status(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("Estado de tu imperio" in t for t in textos))
+
+    def test_status_sin_imperio(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/status", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_status(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("/start" in t for t in textos))
+
+    def test_reglas_y_ayuda(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/rules", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_reglas(1, msg)
+        msg.text = "/help"
+        self.bot.cmd_ayuda(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("Reglas de XNova" in t for t in textos))
+        self.assertTrue(any("/restore" in t for t in textos))
+
+    def test_invite_devuelve_enlace(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/invite", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_invite(1, msg)
+        textos = self.rpc.textos(self.chat)
+        self.assertTrue(any("https://arcanechat.me/#qrprueba" in t for t in textos))
+
+    def test_ping(self):
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/ping", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_ping(1, msg)
+        self.assertTrue(any("Pong" in t for t in self.rpc.textos(self.chat)))
+
+
+class TestConversacionCompleta(Base):
+    """Simula la vida real: llegada → cifrado → partida → juego → /restore."""
+
+    def test_conversacion(self):
+        # 1. el usuario escanea el QR del bot (cifrado verificado)
+        self.bot.on_securejoin(1, 555)
+        self.assertTrue(any("Bienvenido" in t for t in self.rpc.textos(42)))
+        chat = 42
+        # 2. envía /start
+        msg = SimpleNamespace(
+            chat_id=chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        self.assertEqual(len(self.rpc.xdc_enviados(chat)), 1)
+        msg_id = self.rpc.xdc_ids[-1]
+        # 3. abre el XDC y construye una mina
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+        estado = self.store.get_jugador(self.k(chat))["estado"]
+        self.assertIsNotNone(estado["cola_edificio"])
+        # 4. la construcción termina (el tiempo pasa)
+        fin = estado["cola_edificio"]["fin"]
+        game.settle(estado, fin)
+        self.assertEqual(estado["edificios"]["mina_metal"], 1)
+        self.store.guardar_estado(self.k(chat), estado)
+        # 5. consulta su estado por texto
+        msg.text = "/status"
+        self.bot.cmd_status(1, msg)
+        self.assertTrue(any("Puntos: 1" in t for t in self.rpc.textos(chat)))
+        # 6. pierde el XDC y lo restaura
+        msg.text = "/restore"
+        self.bot.cmd_restore(1, msg)
+        self.assertEqual(len(self.rpc.xdc_enviados(chat)), 2)
+        # 7. el estado restaurado conserva la mina
+        msg_id2 = self.rpc.xdc_ids[-1]
+        upd = self.rpc.ultima_actualizacion(msg_id2)
+        mina = [e for e in upd["payload"]["edificios"] if e["id"] == "mina_metal"][0]
+        self.assertEqual(mina["nivel"], 1)
+        # 8. la bienvenida no se repite en ningún paso
+        self.assertEqual(
+            sum("Bienvenido" in t for t in self.rpc.textos(chat)), 1
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
