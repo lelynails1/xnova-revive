@@ -24,7 +24,8 @@ El bot queda corriendo **24/7** (el plan gratuito de Deplexo nunca duerme).
 5. Deplexo detecta Python por `requirements.txt` y usa `deplexo.yaml`:
    - *build*: `pip install -r requirements.txt`
    - *run*: `python bot.py serve`
-   - Tipo: `worker` (no necesita navegador; el puerto 8080 es solo formalidad).
+   - Tipo: `worker` (es un bot: no sirve páginas, no lleva `run.port`;
+     Deplexo valida que el puerto solo exista en apps `web`).
 
 ---
 

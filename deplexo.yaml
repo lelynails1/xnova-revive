@@ -7,4 +7,3 @@ build:
 
 run:
   command: python bot.py serve
-  port: 8080
