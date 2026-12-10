@@ -346,12 +346,13 @@ def on_texto(bot, accid, event) -> None:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Directorio de datos por defecto (se respeta si el usuario pasa -c)
-    if not any(
-        a in ("-c", "--config-dir") or a.startswith("--config-dir=")
-        for a in sys.argv[1:]
-    ):
-        sys.argv[1:1] = ["-c", HOME]
+    # Directorio de datos por defecto (se respeta si el usuario pasa -c) y
+    # subcomando por defecto `serve` — paneles como Wispbyte lanzan
+    # `python bot.py` sin argumentos y deltabot-cli imprimiría su `usage:`
+    # y saldría con código 0 (el panel lo marcaría como crash).
+    from xnova.arranque import preparar_argv
+
+    preparar_argv(sys.argv, HOME)
     # Paneles como Wispbyte instalan con `pip --prefix .local`: el binario
     # deltachat-rpc-server queda fuera del PATH y Popen fallaría con
     # FileNotFoundError. Lo localizamos y lo añadimos al PATH si hace falta.

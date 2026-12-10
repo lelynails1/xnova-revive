@@ -92,6 +92,7 @@ de disco). Todo el proceso es **desde el navegador**: sin CLI.
 | Síntoma | Solución |
 |---|---|
 | `can't open file '…/main.py'` | El **Startup command** sigue siendo el del egg: en la pestaña **Startup** pon `bash start.sh` y reinicia |
+| La consola imprime `usage: xnova-revive …` y se detiene | Faltaba el subcomando `serve`; el bot ya lo asume solo si lanzan `python bot.py` — haz **Pull** (o sube el ZIP nuevo) y **Restart** |
 | `FileNotFoundError: 'deltachat-rpc-server'` | El binario quedó fuera del PATH (Wispbyte instala con `--prefix .local`). **El bot ya lo autodetecta**: pulsa **Restart**. Si persiste, pon el Startup command `bash start.sh` |
 | Server detenido tras2 semanas sin entrar | Entra al panel y pulsa **Start** |
 | `GitHub Unavailable` | Usa la Opción B (subir ZIP) |
