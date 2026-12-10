@@ -55,6 +55,7 @@ from deltachat2.types import (  # noqa: E402
 )
 
 from xnova.handlers import GameBot  # noqa: E402
+from xnova.rpc import asegurar_en_path  # noqa: E402
 from xnova.store import Store  # noqa: E402
 from xnova.xdc import build_xdc  # noqa: E402
 
@@ -351,6 +352,12 @@ if __name__ == "__main__":
         for a in sys.argv[1:]
     ):
         sys.argv[1:1] = ["-c", HOME]
+    # Paneles como Wispbyte instalan con `pip --prefix .local`: el binario
+    # deltachat-rpc-server queda fuera del PATH y Popen fallaría con
+    # FileNotFoundError. Lo localizamos y lo añadimos al PATH si hace falta.
+    _rpc = asegurar_en_path()
+    if _rpc:
+        logging.getLogger("xnova").debug("deltachat-rpc-server en %s", _rpc)
     try:
         cli.start()
     except KeyboardInterrupt:

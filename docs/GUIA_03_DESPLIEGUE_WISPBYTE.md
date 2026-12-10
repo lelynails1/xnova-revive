@@ -67,6 +67,10 @@ de disco). Todo el proceso es **desde el navegador**: sin CLI.
    - `DC_PASSWORD` = tu contraseña
    - *(vacías = el bot crea la cuenta y las imprime en consola)*
 3. Pestaña **Console** → **Start**.
+   > Si la consola ejecuta un script por defecto que termina en
+   > `python /home/container/${PY_FILE}` (y sale el error de `main.py`),
+   > significa que **no se cambió el Startup command**: vuelve a **Startup**
+   > y pon `bash start.sh`.
 4. En la **consola** verás el bloque de arranque con
    `🔗 ENLACE DE INVITACIÓN DEL BOT: https://…` (y las credenciales si el bot
    creó la cuenta). También queda en **Logs**.
@@ -87,8 +91,9 @@ de disco). Todo el proceso es **desde el navegador**: sin CLI.
 
 | Síntoma | Solución |
 |---|---|
+| `can't open file '…/main.py'` | El **Startup command** sigue siendo el del egg: en la pestaña **Startup** pon `bash start.sh` y reinicia |
+| `FileNotFoundError: 'deltachat-rpc-server'` | El binario quedó fuera del PATH (Wispbyte instala con `--prefix .local`). **El bot ya lo autodetecta**: pulsa **Restart**. Si persiste, pon el Startup command `bash start.sh` |
 | Server detenido tras2 semanas sin entrar | Entra al panel y pulsa **Start** |
-| `deltachat-rpc-server: not found` | El paquete no se instaló: revisa que el Startup command sea `bash start.sh` y reinicia |
 | `GitHub Unavailable` | Usa la Opción B (subir ZIP) |
 | No arranca por versión de Python | Imagen Python3.11+ (el código requiere ≥3.10) |
 | Se detiene por inactividad | Entra cada2 semanas (plan gratuito) |
