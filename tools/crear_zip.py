@@ -64,10 +64,13 @@ def main() -> None:
             "bot.py",
             "requirements.txt",
             "deplexo.yaml",
+            "Dockerfile",
+            "start.sh",
             "webxdc/index.html",
             "webxdc/manifest.toml",
             "xnova/game.py",
             "docs/GUIA_02_DESPLIEGUE_DEPLEXO.md",
+            "docs/GUIA_03_DESPLIEGUE_WISPBYTE.md",
         ):
             assert obligatorio in nombres, f"falta {obligatorio} en el ZIP"
         assert zf.testzip() is None

@@ -54,6 +54,17 @@
 | [docs/GUIA_05_PRUEBAS_24H.md](docs/GUIA_05_PRUEBAS_24H.md) | Checklist de **pruebas de chat** y de funcionamiento 24 horas |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Flujo de comunicación bot ⇄ XDC y estructura del código |
 
+## 🌐 Despliegue en un clic (navegador, sin CLI)
+
+| Plataforma | Cómo | Guía |
+|---|---|---|
+| **deplexo.com** | Conecta el repo en el panel → despliega → lee el enlace de invitación en los logs | [GUIA_02](docs/GUIA_02_DESPLIEGUE_DEPLEXO.md) |
+| **wispbyte.com** | Crea servidor Free (imagen Python) → **GitHub → Clone** o sube el ZIP → Startup: `bash start.sh` → **Console → Start** | [GUIA_03](docs/GUIA_03_DESPLIEGUE_WISPBYTE.md) |
+
+En ambas plataformas el bot arranca solo (`start.sh` instala lo necesario),
+crea la cuenta la primera vez e imprime en los logs el
+`🔗 ENLACE DE INVITACIÓN DEL BOT`.
+
 ## 🚀 Arranque rápido (local, opcional)
 
 ```bash

@@ -1,70 +1,79 @@
 # 🌐 Guía 03 — Desplegar en Wispbyte (24/7 gratis)
 
-Wispbyte ofrece servidores **24/7 gratis** con panel web. Todo el proceso es
-desde el navegador.
+Wispbyte ofrece servidores **24/7 gratis** con panel web (512 MB RAM,1 GB
+de disco). Todo el proceso es **desde el navegador**: sin CLI.
 
 > ⚠️ **Regla de Wispbyte**: en el plan gratuito debes iniciar sesión en el
-> panel **cada 2 semanas**; si no, el servidor se detiene (a los 30 días pasa
+> panel **cada2 semanas**; si no, el servidor se detiene (a los30 días pasa
 > a almacenamiento, pero **nunca se borra** y puedes restaurarlo).
 
 ---
 
-## Paso 1 — Cuenta
+## Paso1 — Cuenta
 
-1. Abre <https://wispbyte.com/client>.
-2. **Sign Up** con Discord, Google o GitHub + verifica tu email.
-3. Completa tu perfil en *Account Settings*.
-
----
-
-## Paso 2 — Crear el servidor
-
-1. **Create Server** → nombre: `xnova-bot` → descripción opcional.
-2. Plan: **Free** (sin tarjeta).
-3. **Docker image**: elige **Python** (3.11/3.12).
-4. Crea el servidor y ábrelo desde el dashboard.
+1. Abre <https://wispbyte.com/client> (o *Register* si aún no tienes cuenta).
+2. **Sign Up** con email, Discord, Google o GitHub + verifica tu email.
+3. Completa tu perfil en *Account Settings* (recomendado: activa2FA).
 
 ---
 
-## Paso 3 — Subir el proyecto
+## Paso2 — Crear el servidor
 
-### Opción A — Integración con GitHub (recomendada)
+1. Abre <https://wispbyte.com/client/create> (**Create Server**).
+2. Nombre: `xnova-bot` → descripción opcional.
+3. Plan: **Free Plan** (sin tarjeta).
+4. **Docker image**: elige **Python** (3.11/3.12).
+5. Submit y espera a que aparezca en el dashboard → ábrelo.
 
-1. En el servidor, pestaña **GitHub Integration**.
-2. Conecta tu cuenta de GitHub (OAuth desde el navegador).
-3. Selecciona `lelynails1/xnova-revive` y la rama con el proyecto
-   (`main` o `arena/f3085b9d-xnova-revive`) → **Pull/Clone**.
-4. Cada actualización en GitHub se baja de nuevo con el mismo botón
-   (ver [Guía 04](GUIA_04_ACTUALIZACIONES.md)).
+---
+
+## Paso3 — Subir el proyecto
+
+### Opción A — GitHub Integration (recomendada)
+
+1. En el servidor, sidebar → **GitHub** (sección *General*) →
+   **GitHub Integration**.
+   > Si el panel dice *GitHub Unavailable*, tu tipo de servidor no lo
+   > soporta: usa la Opción B.
+2. **Repository Settings**:
+   - **Repository**: `https://github.com/lelynails1/xnova-revive`
+   - **Branch**: `main` (o `arena/f3085b9d-xnova-revive`)
+   - **Options**: activa **Auto-update on startup** para bajarte los
+     cambios solo al reiniciar (o pulsa **Pull** cuando quieras).
+3. Pulsa **Clone** (arriba) → el código queda en la raíz del servidor
+   (deben verse `bot.py`, `start.sh`, `requirements.txt`, `xnova/`…).
 
 ### Opción B — Subir el ZIP
 
 1. Descarga `xnova-revive-deplexo.zip` (carpeta `dist/` del proyecto).
 2. En **Files** → **Upload** → sube el ZIP.
 3. Si tu panel tiene botón **Extract/Descomprimir**, extráelo en la raíz del
-   servidor (deben verse `bot.py`, `requirements.txt`, `xnova/`…).
+   servidor.
    > Si el panel no extrae ZIP, usa la **Opción A**.
 
 ---
 
-## Paso 4 — Arranque y dependencias
+## Paso4 — Arranque y dependencias
 
 1. Pestaña **Startup**:
-   - **Startup command**: `python bot.py serve`
-   - **Additional Python Packages** (por si no lee `requirements.txt`):
-     `deltabot-cli`
-2. **Environment variables** (mismas que en Deplexo, opcionales):
+   - **Startup command**: `bash start.sh`
+     *(el script instala `requirements.txt` solo la primera vez y arranca
+     `python bot.py serve`; no necesitas tocar nada más)*
+   - Alternativa manual: comando `python bot.py serve` +
+     **Additional Python Packages**: `deltabot-cli`
+   - **Docker Image**: debe seguir siendo Python.
+2. **Server Configuration / Environment variables** (opcionales):
    - `DC_ADDR` = tu correo `…@arcanechat.me`
    - `DC_PASSWORD` = tu contraseña
    - *(vacías = el bot crea la cuenta y las imprime en consola)*
 3. Pestaña **Console** → **Start**.
 4. En la **consola** verás el bloque de arranque con
    `🔗 ENLACE DE INVITACIÓN DEL BOT: https://…` (y las credenciales si el bot
-   creó la cuenta).
+   creó la cuenta). También queda en **Logs**.
 
 ---
 
-## Paso 5 — Datos persistentes
+## Paso5 — Datos persistentes
 
 - El bot detecta que no existe `/data` y usa `./data` dentro de los archivos
   del servidor: `data/xnova.db` (imperios), `data/xnova.xdc`,
@@ -78,9 +87,11 @@ desde el navegador.
 
 | Síntoma | Solución |
 |---|---|
-| Server detenido tras 2 semanas sin entrar | Entra al panel y pulsa **Start** |
-| `deltachat-rpc-server: not found` | Revisa que `deltabot-cli` esté en *Additional Python Packages* y reinicia |
-| No arranca por versión de Python | Imagen Python 3.11+ (el código requiere ≥3.10) |
-| Se detiene por inactividad | Entra cada 2 semanas (plan gratuito) |
+| Server detenido tras2 semanas sin entrar | Entra al panel y pulsa **Start** |
+| `deltachat-rpc-server: not found` | El paquete no se instaló: revisa que el Startup command sea `bash start.sh` y reinicia |
+| `GitHub Unavailable` | Usa la Opción B (subir ZIP) |
+| No arranca por versión de Python | Imagen Python3.11+ (el código requiere ≥3.10) |
+| Se detiene por inactividad | Entra cada2 semanas (plan gratuito) |
+| Faltan archivos tras el Pull | Comprueba la rama en **Repository Settings** y vuelve a pulsar **Clone** |
 
-Siguiente → [Guía 04: actualizaciones](GUIA_04_ACTUALIZACIONES.md)
+Siguiente → [Guía04: actualizaciones](GUIA_04_ACTUALIZACIONES.md)
