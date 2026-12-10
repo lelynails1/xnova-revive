@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
+import ssl
 import sys
 import threading
 import time
@@ -226,6 +228,52 @@ def on_init(bot, args) -> None:
     _asegurar_cuenta(bot, args)
 
 
+def _diagnosticar_red(bot, addr: str) -> None:
+    """Comprueba desde el propio contenedor si es alcanzable el correo del bot.
+
+    Si el contenedor no puede conectarse a IMAP/SMTP del dominio, el proceso
+    sigue vivo pero nunca recibe mensajes: los clientes se quedan en
+    «Estableciendo cifrado de extremo a extremo garantizado, por favor,
+    espere…» porque la respuesta del bot jamás llega.
+    """
+    dominio = addr.split("@")[-1].strip().lower() if "@" in addr else ""
+    if not dominio:
+        return
+    # (nombre, puerto, ¿exige handshake TLS?)
+    pruebas = (
+        ("IMAP 993 (TLS)", 993, True),
+        ("SMTP 465 (TLS)", 465, True),
+        ("SMTP 587 (STARTTLS)", 587, False),
+    )
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # solo nos importa si responde, no el cert
+    fallos = 0
+    for nombre, puerto, tls in pruebas:
+        try:
+            with socket.create_connection((dominio, puerto), timeout=8) as sock:
+                if tls:
+                    with ctx.wrap_socket(sock, server_hostname=dominio):
+                        pass
+            bot.logger.info("📡 Diagnóstico de red: %s → %s:%s OK",
+                            nombre, dominio, puerto)
+        except OSError as exc:
+            fallos += 1
+            bot.logger.error(
+                "📡 Diagnóstico de red: %s → %s:%s NO ALCANZABLE (%s)",
+                nombre, dominio, puerto, exc,
+            )
+    if fallos:
+        bot.logger.error(
+            "⚠️ Este servidor NO alcanza el correo de %s: el bot no podrá "
+            "recibir mensajes (los clientes se quedan en «Estableciendo "
+            "cifrado…»). Prueba a reiniciar; si persiste, despliega en "
+            "otra plataforma (p. ej. Deplexo) o revisa la conectividad "
+            "de red del panel.",
+            dominio,
+        )
+
+
 @cli.on_start
 def on_start(bot, _args) -> None:
     """Imprime en los logs el enlace de invitación (visible en Deplexo)."""
@@ -244,7 +292,19 @@ def on_start(bot, _args) -> None:
         bot.logger.info("🔗 ENLACE DE INVITACIÓN DEL BOT: %s", enlace)
         bot.logger.info("💬 Ábrelo en Delta Chat / ArcaneChat para chatear")
         bot.logger.info("📂 Datos persistentes en: %s", HOME)
+        bot.logger.info(
+            "ℹ️ Si tu cliente se queda en «Estableciendo cifrado…»: revisa "
+            "que escaneaste EL ENLACE ACTUAL de ESTA consola (los enlaces "
+            "de ejecuciones anteriores ya no sirven) y vuelve a enviar "
+            "/start"
+        )
         bot.logger.info("=" * 58)
+        threading.Thread(
+            target=_diagnosticar_red,
+            args=(bot, addr),
+            name="diag-red",
+            daemon=True,
+        ).start()
 
 
 # ---------------------------------------------------------------------------
