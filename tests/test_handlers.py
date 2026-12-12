@@ -452,5 +452,101 @@ class TestConversacionCompleta(Base):
         )
 
 
+class TestTickerYOutbox(Base):
+    """Progresión empujada por el servidor (ticker + outbox con reintentos)."""
+
+    def _start(self) -> int:
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return self.rpc.xdc_ids[-1]
+
+    def test_tick_completa_colas_y_empuja_el_aviso(self):
+        """Sin que el cliente envíe nada, el ticker termina la construcción
+        y empuja el estado con el aviso «Edificio completado»."""
+        import time as _t
+
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # La cola vence en el pasado: el próximo tick debe completarla.
+        j = self.store.get_jugador(self.k(self.chat))
+        e = j["estado"]
+        ahora = int(_t.time())
+        e["cola_edificio"]["fin"] = ahora - 1
+        e["cola_edificio"]["inicio"] = ahora - 100
+        self.store.guardar_estado(self.k(self.chat), e)
+
+        serial_antes = len(self.rpc.actualizaciones[msg_id])
+        self.bot.tick_periodico()
+
+        # 1) se empujó un estado nuevo sin intervención del cliente
+        self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        self.assertIsNone(upd["payload"]["cola_edificio"])
+        self.assertEqual(upd["payload"]["edificios"][0]["nivel"] >= 0, True)
+        # 2) el aviso de completado llega al cliente (toast)
+        avisos = upd["payload"]["avisos"]
+        self.assertTrue(any("completado" in a.lower() for a in avisos), avisos)
+        # 3) y el estado quedó persistido (sin cola, con el nivel)
+        guardado = self.store.get_jugador(self.k(self.chat))["estado"]
+        self.assertIsNone(guardado["cola_edificio"])
+        self.assertEqual(guardado["edificios"]["mina_metal"], 1)
+
+    def test_tick_latido_periodico_sin_acciones(self):
+        """Con el XDC abierto y sin colas, el ticker mantiene viva la UI."""
+        msg_id = self._start()
+        serial_antes = len(self.rpc.actualizaciones.get(msg_id, []))
+        # último empuje hace2 minutos → el latido (60 s) debe dispararse
+        self.bot._ultimo_push[self.k(self.chat)] = __import__("time").time() - 120
+        self.bot.tick_periodico()
+        self.assertGreater(len(self.rpc.actualizaciones.get(msg_id, [])), serial_antes)
+
+    def test_flush_reintenta_tras_fallo_de_envio(self):
+        """Si el envío falla, la actualización queda encolada y se envía
+        en el siguiente flush (no se pierde el estado)."""
+        msg_id = self._start()
+
+        original = self.rpc.send_webxdc_status_update
+
+        def falla(*a, **k):
+            raise RuntimeError("rate limited")
+
+        enviadas_antes = len(self.rpc.actualizaciones.get(msg_id, []))
+        self.rpc.send_webxdc_status_update = falla
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # quedó pendiente en el outbox (además de la acción simulada de
+        # entrada, no salió ningún estado nuevo)
+        pendientes = self.store.pendientes_actualizaciones()
+        self.assertTrue(pendientes)
+        self.assertEqual(
+            len(self.rpc.actualizaciones.get(msg_id, [])), enviadas_antes + 1
+        )
+
+        # expira el backoff y el siguiente flush la envía
+        self.bot._reintento.clear()
+        self.rpc.send_webxdc_status_update = original
+        self.bot.flush_actualizaciones()
+        self.assertFalse(self.store.pendientes_actualizaciones())
+        self.assertTrue(self.rpc.actualizaciones.get(msg_id))
+
+    def test_push_frecuente_no_acumula_outbox(self):
+        """El outbox cohesiona: solo queda el estado más reciente."""
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        self.assertFalse(self.store.pendientes_actualizaciones())
+
+
 if __name__ == "__main__":
     unittest.main()

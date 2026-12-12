@@ -330,6 +330,12 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
     if llegadas:
         state["flotas"] = [f for f in flotas if now < f["fin"]]
 
+    # Los eventos de completado se propagan como avisos: la mini-app los
+    # muestra como toast en el próximo estado («Edificio completado…»).
+    # Sin esto, el jugador nunca veía qué terminaba de construirse.
+    for ev in eventos:
+        avisar(state, ev)
+
     return eventos
 
 

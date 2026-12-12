@@ -274,9 +274,34 @@ def _diagnosticar_red(bot, addr: str) -> None:
         )
 
 
+_TICKER: dict[str, threading.Thread | None] = {"hilo": None}
+
+
+def _ticker_loop(bot) -> None:
+    """Latido del servidor: cada 5 s liquida el tiempo y empuja el progreso.
+
+    Sin este latido, el estado solo se actualizaba cuando el cliente enviaba
+    algo: si un empuje se perdía o el XDC era antiguo, «no se veía la
+    progresión» aunque el motor avanzara. (Patrón del proyecto de
+    referencia arcane15248-lang/prest1243.)
+    """
+    while True:
+        time.sleep(5)
+        try:
+            if GAME:
+                GAME.tick_periodico()
+        except Exception:  # noqa: BLE001
+            bot.logger.exception("Error en el ticker de progresión")
+
+
 @cli.on_start
 def on_start(bot, _args) -> None:
     """Imprime en los logs el enlace de invitación (visible en Deplexo)."""
+    if _TICKER["hilo"] is None:
+        _TICKER["hilo"] = threading.Thread(
+            target=_ticker_loop, args=(bot,), name="xnova-ticker", daemon=True
+        )
+        _TICKER["hilo"].start()
     rpc = bot.rpc
     for accid in rpc.get_all_account_ids():
         if not rpc.is_configured(accid):

@@ -252,5 +252,19 @@ class TestVistaUI(unittest.TestCase):
         self.assertIn("/restore", txt)
 
 
+    def test_settle_registra_avisos_de_completado(self):
+        """Los eventos de completado deben quedar como avisos (toast en el XDC)."""
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        fin = s["cola_edificio"]["fin"]
+        game.settle(s, fin)
+        avisos = s.get("avisos", [])
+        self.assertTrue(any("Edificio completado" in a for a in avisos), avisos)
+        # estado_para_ui los incluye y limpia la cola de avisos
+        payload = game.estado_para_ui(s, now=fin)
+        self.assertTrue(payload["avisos"])
+        self.assertEqual(s["avisos"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -382,7 +382,13 @@ def main() -> int:
         print(f"   · baseline metal={base} t={tick_base} serial={serial}", flush=True)
         time.sleep(12)
         enviar_accion(rpc, acc_j, xdc_id, {"accion": "pedir_estado"})
-        estado, serial = leer_estado(rpc, acc_j, xdc_id, serial, timeout=20)
+        # Esperamos un estado GENERADO al menos5s después del baseline
+        # (el ticker puede empujar snapshots intermedios).
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: (p.get("t") or 0) > (tick_base or 0) + 5,
+            timeout=20,
+        )
         metal2 = (estado or {}).get("recursos", {}).get("metal")
         print(
             f"   · tras12s metal={metal2} t={(estado or {}).get('t')} "
