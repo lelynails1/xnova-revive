@@ -36,9 +36,9 @@
 
 | Área | Contenido |
 |---|---|
-| 🏗 Edificios | 10 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
-| 🔬 Ciencia | 5 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje) |
-| 🚀 Astillero | 4 tipos de naves con construcción en serie |
+| 🏗 Edificios | 12 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes, **puerto espacial**, **laboratorio avanzado**) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
+| 🔬 Ciencia | 7 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, **plasma** −10% tiempo de naves, **materiales** −8% coste de naves) |
+| 🚀 Astillero | 6 tipos de naves con construcción en serie (cargueros, luchador, sonda, **crucero** +8% botín, **acorazado** −6% pérdidas); precios iniciales ajustados para arrancar rápido |
 | 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
 | ⚡ Economía | Producción por tiempo real, límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |

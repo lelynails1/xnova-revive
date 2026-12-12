@@ -16,17 +16,19 @@
   body{
     background:var(--bg);color:var(--txt);
     font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-    padding-bottom:64px;user-select:none;
+    padding-bottom:calc(78px + env(safe-area-inset-bottom));user-select:none;
   }
   img{display:block}
   button{font:inherit;cursor:pointer;border:0;border-radius:10px}
   /* ---------- cabecera ---------- */
-  header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0b1020 75%,rgba(11,16,32,.85))}
+  header{position:static;background:var(--bg)}
+  #recsbar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding-right:10px}
+  #recsbar .recs{flex:1;min-width:0}
   .banner{width:100%;height:86px;object-fit:cover;opacity:.9;border-bottom:1px solid var(--line)}
   .brand{display:flex;align-items:center;gap:8px;padding:8px 12px 4px}
   .brand img{width:26px;height:26px;border-radius:7px}
   .brand b{font-size:16px;letter-spacing:.4px}
-  .brand .puntos{margin-left:auto;font-size:12px;color:var(--warn);background:#2a2440;border:1px solid #453b6e;padding:3px 8px;border-radius:99px}
+  .puntos{flex:none;font-size:12px;color:var(--warn);background:#2a2440;border:1px solid #453b6e;padding:3px 8px;border-radius:99px;white-space:nowrap}
   .recs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 10px 10px}
   .rec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 6px;min-width:0}
   .rec .top{display:flex;align-items:center;gap:5px}
@@ -40,14 +42,14 @@
   .bar.qbar{height:5px;margin-top:6px}
   .bar.qbar i{background:var(--warn);transition:width .9s linear}
   /* ---------- pestañas ---------- */
-  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,1fr);
       background:#0d1326;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav button{background:none;color:var(--dim);border-radius:0;padding:8px 2px 7px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
-  nav button img{width:22px;height:22px;opacity:.65}
+  nav button{background:none;color:var(--dim);border-radius:0;padding:8px 1px 7px;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;white-space:nowrap}
+  nav button img{width:20px;height:20px;opacity:.65}
   nav button.on{color:var(--acc);background:#131a31}
   nav button.on img{opacity:1}
   /* ---------- contenido ---------- */
-  main{padding:10px 10px 16px;max-width:560px;margin:0 auto}
+  main{padding:10px 10px 32px;max-width:560px;margin:0 auto}
   .banner-info{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
   .banner-info h3{font-size:13.5px;margin-bottom:3px}
   .banner-info p{font-size:12px;color:var(--dim)}
@@ -100,7 +102,7 @@
   .help ul{padding-left:18px;display:grid;gap:3px}
   .help .cmd{background:#0d1326;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:4px 0;font-size:12.5px}
   /* toasts y estados */
-  #toasts{position:fixed;left:10px;right:10px;bottom:70px;z-index:20;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+  #toasts{position:fixed;left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:20;display:flex;flex-direction:column;gap:6px;pointer-events:none}
   .toast{background:#202a52;border:1px solid #3d4b85;color:var(--txt);border-radius:10px;padding:9px 12px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.4);animation:in .18s ease}
   .toast.err{border-color:#7a3b46;background:#38202b;color:#ffb3b3}
   .toast.ok{border-color:#2c6b52;background:#153527}
@@ -121,9 +123,10 @@
   border-radius:10px;padding:8px 10px;margin:6px 0}
 .lrow img{width:26px;height:26px;flex:0 0 auto}
 .lrow .ltxt{flex:1;min-width:0}
-.lrow .ltxt b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .ltxt b{display:block;font-size:13px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip}
 .lrow .ltxt span{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lrow .btn{flex:0 0 auto;padding:7px 12px;font-size:12px}
+.lrow .btn{flex:0 0 auto;padding:7px 10px;font-size:12px}
+.lrow .btn.mini-btn{min-width:38px;padding:7px 6px;font-size:15px;font-weight:800}
 /* mercado */
 .market{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:8px}
 .mrow{display:flex;align-items:center;gap:8px;margin:6px 0}
@@ -152,10 +155,12 @@
   <div class="brand">
     <img src="icon.png" alt="">
     <b>XNova Revive</b>
-    <span class="puntos" id="puntos">⭐ 0</span>
   </div>
-  <div class="recs" id="recs"></div>
 </header>
+<div id="recsbar" style="display:none">
+  <div class="recs" id="recs"></div>
+  <span class="puntos" id="puntos">⭐ 0</span>
+</div>
 
 <main id="content"></main>
 
@@ -242,9 +247,11 @@ function reqTxt(req){
     sintr_deuterio:"Sintetizador", planta_solar:"Planta Solar",
     centro_investigacion:"Centro de Investigación", fabrica_roboticas:"Fábrica de Robots",
     astillero:"Astillero", almacen_metal:"Almacén Metal", almacen_cristal:"Almacén Cristal",
-    almacen_deuterio:"Tanque Deuterio", tecnologia_energia:"Tec. Energía",
+    almacen_deuterio:"Tanque Deuterio", puerto_espacial:"Puerto Espacial",
+    laboratorio_avanzado:"Lab. Avanzado", tecnologia_energia:"Tec. Energía",
     tecnologia_combustion:"Tec. Combustión", tecnologia_impulso:"Tec. Impulso",
-    tecnologia_laser:"Tec. Láser", tecnologia_blindaje:"Tec. Blindaje"};
+    tecnologia_laser:"Tec. Láser", tecnologia_blindaje:"Tec. Blindaje",
+    tecnologia_plasma:"Tec. Plasma", tecnologia_materiales:"Tec. Materiales"};
   var partes = [];
   for (var k in req) partes.push((nombres[k]||k) + " Nv " + req[k]);
   return "Requiere: " + partes.join(", ");
@@ -582,9 +589,10 @@ function filaEdificio(e){
   var sig = e.siguiente;
   var enCola = colaEdificios().length;
   var maxC = S.max_cola_edificio || 10;
-  var btn = !sig ? '<button class="btn" disabled>Max</button>'
-    : enCola >= maxC ? '<button class="btn" disabled>Llena</button>'
-    : '<button class="btn" data-act="construir" data-id="' + e.id + '">Construir</button>';
+  var btn = !sig ? '<button class="btn mini-btn" disabled title="Nivel máximo">Max</button>'
+    : enCola >= maxC ? '<button class="btn mini-btn" disabled title="Cola llena (' + enCola + '/' + maxC + ')">⛔</button>'
+    : '<button class="btn mini-btn" data-act="construir" data-id="' + e.id +
+      '" title="Construir ' + esc(e.nombre) + '" aria-label="Construir ' + esc(e.nombre) + '">＋</button>';
   var coste = sig ? "⛏" + fmtN(sig.coste.metal || 0) + " 💎" + fmtN(sig.coste.cristal || 0) +
     " 🧪" + fmtN(sig.coste.deuterio || 0) + " · " + fmtT(sig.tiempo) : "nivel máximo";
   var sub = "Nv " + e.nivel + "/" + e.max +
@@ -597,9 +605,10 @@ function filaEdificio(e){
 function filaTec(e){
   var sig = e.siguiente;
   var ocupado = !!S.cola_investigacion;
-  var btn = !sig ? '<button class="btn" disabled>Max</button>'
-    : ocupado ? '<button class="btn" disabled>Ocupado</button>'
-    : '<button class="btn" data-act="investigar" data-id="' + e.id + '">Investigar</button>';
+  var btn = !sig ? '<button class="btn mini-btn" disabled title="Nivel máximo">Max</button>'
+    : ocupado ? '<button class="btn mini-btn" disabled title="Ya hay una investigación en curso">⏳</button>'
+    : '<button class="btn mini-btn" data-act="investigar" data-id="' + e.id +
+      '" title="Investigar ' + esc(e.nombre) + '" aria-label="Investigar ' + esc(e.nombre) + '">＋</button>';
   var coste = sig ? "⛏" + fmtN(sig.coste.metal || 0) + " 💎" + fmtN(sig.coste.cristal || 0) +
     " 🧪" + fmtN(sig.coste.deuterio || 0) + " · " + fmtT(sig.tiempo) : "máximo";
   var req = Object.keys(e.requisitos || {}).length && !cumple(e.requisitos)
@@ -639,12 +648,14 @@ function render(){
   if (!S) {
     $("waiting").style.display = "block";
     $("app").style.display = "none";
+    $("recsbar").style.display = "none";
     $("content").style.display = "none";
     document.getElementById("tabs").style.display = "none";
     return;
   }
   $("waiting").style.display = "none";
   $("app").style.display = "";
+  $("recsbar").style.display = "";
   $("content").style.display = "";
   document.getElementById("tabs").style.display = "";
   renderRecs();
