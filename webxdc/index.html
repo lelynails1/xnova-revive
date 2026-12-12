@@ -79,6 +79,8 @@
   .btn.warn{background:#4a3a1c;color:var(--warn)}
   .btn[disabled]{background:#1d2547;color:#5b668f;cursor:default;transform:none}
   .req{font-size:10.5px;color:var(--bad)}
+  .uiwarn{background:#3a2f14;border:1px solid #8a6d1f;color:#ffd97a;border-radius:8px;padding:6px 9px;font-size:12px;margin-bottom:6px}
+  .qhead{font-size:12px;color:var(--dim);margin:2px 0 6px}
   .qty{display:flex;gap:6px;align-items:center}
   .qty input{width:64px;background:#0d1326;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px;text-align:center;font:inherit;font-size:13px}
   .qty .mini{background:#232d55;color:var(--txt);padding:6px 9px;border-radius:8px;font-size:12px;font-weight:700}
@@ -265,7 +267,22 @@ function renderRecs(){
     {k:"energia", v:r.energia.producida, cap:Math.max(r.energia.usada,1), p:0,
      t:"Energía " + Math.round(r.energia.factor*100) + "%"}
   ];
-  $("recs").innerHTML = items.map(function(it){
+  /* Avisos persistentes: por qué los recursos no suben (energía/almacén) */
+  var warns = [];
+  var ef = r.energia.factor;
+  if (ef < 0.995) {
+    warns.push("⚠ Falta energía: producción al " + Math.round(ef * 100) +
+      "% — construye Plantas Solares o Tecnología de Energía");
+  }
+  ["metal", "cristal", "deuterio"].forEach(function(k){
+    if (stock(k) >= (r.capacidad[k] || 0) - 0.5) {
+      warns.push("📦 Almacén de " + k + " lleno: amplíalo para seguir creciendo");
+    }
+  });
+  var wh = warns.map(function(w){
+    return '<div class="uiwarn">' + esc(w) + "</div>";
+  }).join("");
+  $("recs").innerHTML = wh + items.map(function(it){
     var pct = Math.min(100, 100 * it.v / it.cap);
     var cls = pct > 95 ? "low" : (pct > 80 ? "mid" : "");
     var sub = it.k === "energia"
@@ -289,16 +306,33 @@ function barraProg(item){
     '"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
 }
 
+function colaEdificios(){
+  var ce = S.cola_edificio;
+  if (!Array.isArray(ce)) ce = ce ? [ce] : [];
+  return ce;
+}
+
 function colaHTML(){
   var h = "";
-  var ce = S.cola_edificio;
-  if (ce) {
-    var ed = S.edificios.filter(function(e){ return e.id === ce.id; })[0];
-    h += '<div class="queue"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
-      '<div class="q-txt"><b>Construyendo: ' + esc(ed?ed.nombre:ce.id) + " Nv " + ce.nivel + "</b>" +
-      "<span>Nivel en curso…</span>" + barraProg(ce) + "</div>" +
-      '<span class="cd" data-fin="' + ce.fin + '">…</span>' +
-      '<button class="x" data-act="cancelar" data-cola="edificio" title="Cancelar (75% reembolso)">✕</button></div>';
+  var ce = colaEdificios();
+  if (ce.length) {
+    var maxC = S.max_cola_edificio || 6;
+    h += '<div class="qhead">🏗 Cola de construcción ' + ce.length + "/" + maxC + "</div>";
+    ce.forEach(function(item, i){
+      var ed = S.edificios.filter(function(e){ return e.id === item.id; })[0];
+      var activo = i === 0;
+      var ultimo = i === ce.length - 1;
+      h += '<div class="queue"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
+        '<div class="q-txt"><b>' + (activo ? "Construyendo: " : "En cola: ") +
+        esc(ed?ed.nombre:item.id) + " Nv " + item.nivel + "</b>" +
+        "<span>" + (activo ? "Trabajo en curso…" : "Empieza al terminar el anterior") +
+        "</span>" + barraProg(item) + "</div>" +
+        '<span class="cd" data-fin="' + item.fin + '">…</span>' +
+        (ultimo
+          ? '<button class="x" data-act="cancelar" data-cola="edificio" title="Cancelar el último de la cola (75% reembolso)">✕</button>'
+          : "") +
+        "</div>";
+    });
   }
   var ci = S.cola_investigacion;
   if (ci) {
@@ -324,10 +358,11 @@ function colaHTML(){
 
 function cardEdificio(e){
   var sig = e.siguiente;
-  var ocupado = !!S.cola_edificio;
-  var puede = sig && !ocupado;
+  var enCola = colaEdificios().length;
+  var maxC = S.max_cola_edificio || 6;
+  var lleno = enCola >= maxC;
   var btn = !sig ? '<button class="btn" disabled>Máximo</button>'
-    : ocupado ? '<button class="btn" disabled>Cola ocupada</button>'
+    : lleno ? '<button class="btn" disabled>Cola llena (' + enCola + "/" + maxC + ')</button>'
     : '<button class="btn" data-act="construir" data-id="' + e.id + '">Construir</button>';
   var tiempo = sig ? '<span>⏱ ' + fmtT(sig.tiempo) + "</span>" : "";
   return '<div class="card">' +
@@ -354,7 +389,7 @@ function produccionEdificio(e){
 function renderEdificios(){
   return colaHTML() +
     '<div class="banner-info"><h3>🏗 Edificios de tu planeta</h3>' +
-    "<p>Mejora minas, energía y estructuras. Solo un edificio a la vez; la Fábrica de Robots acelera todo.</p></div>" +
+    "<p>Mejora minas, energía y estructuras. Encola hasta6 edificios; la Fábrica de Robots acelera todo.</p></div>" +
     '<div class="grid">' + S.edificios.map(cardEdificio).join("") + "</div>";
 }
 
@@ -386,7 +421,7 @@ function renderInvestigacion(){
 function renderNaves(){
   var h = colaHTML();
   h += '<div class="banner-info"><h3>🚀 Astillero</h3>' +
-    "<p>Construye naves en serie (una orden a la vez). Las naves transportan botín en las expediciones.</p></div>";
+    "<p>Añade las órdenes que quieras: se fabrican en serie en el astillero. Las naves transportan botín en las expediciones.</p></div>";
   h += S.naves.map(function(n){
     var cant = cantidades[n.id] || 1;
     var coste = {};

@@ -239,7 +239,7 @@ class TestAccionesXDC(Base):
         )
         self.bot.on_webxdc_update(1, msg_id)
         j = self.store.get_jugador(self.k(self.chat))
-        self.assertIsNotNone(j["estado"]["cola_edificio"])
+        self.assertTrue(j["estado"]["cola_edificio"])
         self.assertLess(
             j["estado"]["recursos"]["metal"], game.CREACION_RECURSOS["metal"]
         )
@@ -247,7 +247,7 @@ class TestAccionesXDC(Base):
         self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
         upd = self.rpc.ultima_actualizacion(msg_id)
         self.assertEqual(upd["payload"]["tipo"], "estado")
-        self.assertEqual(upd["payload"]["cola_edificio"]["id"], "mina_metal")
+        self.assertEqual(upd["payload"]["cola_edificio"][0]["id"], "mina_metal")
 
     def test_progreso_se_persiste_con_el_tiempo(self):
         """Regresión: el estado liquidado DEBE guardarse (bug "no avanza").
@@ -270,8 +270,8 @@ class TestAccionesXDC(Base):
         e = j["estado"]
         ahora = int(time.time())
         e["edificios"]["planta_solar"] = 1
-        e["cola_edificio"]["fin"] = ahora - 1
-        e["cola_edificio"]["inicio"] = ahora - 100
+        e["cola_edificio"][0]["fin"] = ahora - 1
+        e["cola_edificio"][0]["inicio"] = ahora - 100
         e["tick"] = ahora - 60
         self.store.guardar_estado(self.k(self.chat), e)
 
@@ -280,7 +280,7 @@ class TestAccionesXDC(Base):
 
         guardado = self.store.get_jugador(self.k(self.chat))["estado"]
         # 1) la cola completada se persistió
-        self.assertIsNone(guardado["cola_edificio"])
+        self.assertEqual(guardado["cola_edificio"], [])
         self.assertEqual(guardado["edificios"]["mina_metal"], 1)
         # 2) el reloj avanzó (no instantánea vieja)
         self.assertGreater(guardado["tick"], ahora - 60)
@@ -427,16 +427,16 @@ class TestConversacionCompleta(Base):
         )
         self.bot.on_webxdc_update(1, msg_id)
         estado = self.store.get_jugador(self.k(chat))["estado"]
-        self.assertIsNotNone(estado["cola_edificio"])
+        self.assertTrue(estado["cola_edificio"])
         # 4. la construcción termina (el tiempo pasa)
-        fin = estado["cola_edificio"]["fin"]
+        fin = estado["cola_edificio"][0]["fin"]
         game.settle(estado, fin)
         self.assertEqual(estado["edificios"]["mina_metal"], 1)
         self.store.guardar_estado(self.k(chat), estado)
         # 5. consulta su estado por texto
         msg.text = "/status"
         self.bot.cmd_status(1, msg)
-        self.assertTrue(any("Puntos: 1" in t for t in self.rpc.textos(chat)))
+        self.assertTrue(any("Puntos: 2" in t for t in self.rpc.textos(chat)))
         # 6. pierde el XDC y lo restaura
         msg.text = "/restore"
         self.bot.cmd_restore(1, msg)
@@ -477,8 +477,8 @@ class TestTickerYOutbox(Base):
         j = self.store.get_jugador(self.k(self.chat))
         e = j["estado"]
         ahora = int(_t.time())
-        e["cola_edificio"]["fin"] = ahora - 1
-        e["cola_edificio"]["inicio"] = ahora - 100
+        e["cola_edificio"][0]["fin"] = ahora - 1
+        e["cola_edificio"][0]["inicio"] = ahora - 100
         self.store.guardar_estado(self.k(self.chat), e)
 
         serial_antes = len(self.rpc.actualizaciones[msg_id])
@@ -487,14 +487,14 @@ class TestTickerYOutbox(Base):
         # 1) se empujó un estado nuevo sin intervención del cliente
         self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
         upd = self.rpc.ultima_actualizacion(msg_id)
-        self.assertIsNone(upd["payload"]["cola_edificio"])
+        self.assertEqual(upd["payload"]["cola_edificio"], [])
         self.assertEqual(upd["payload"]["edificios"][0]["nivel"] >= 0, True)
         # 2) el aviso de completado llega al cliente (toast)
         avisos = upd["payload"]["avisos"]
         self.assertTrue(any("completado" in a.lower() for a in avisos), avisos)
         # 3) y el estado quedó persistido (sin cola, con el nivel)
         guardado = self.store.get_jugador(self.k(self.chat))["estado"]
-        self.assertIsNone(guardado["cola_edificio"])
+        self.assertEqual(guardado["cola_edificio"], [])
         self.assertEqual(guardado["edificios"]["mina_metal"], 1)
 
     def test_tick_latido_periodico_sin_acciones(self):

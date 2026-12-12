@@ -342,40 +342,42 @@ def main() -> int:
         )
 
         # ---------- construcción real ----------
+        # (el imperio empieza con Planta Solar Nv1: las minas producen ya)
         print("4/5 Jugando: construir → esperar → producir…", flush=True)
         enviar_accion(rpc, acc_j, xdc_id,
-                      {"accion": "construir", "edificio_id": "planta_solar"})
+                      {"accion": "construir", "edificio_id": "mina_metal"})
         estado, serial = leer_estado(
             rpc, acc_j, xdc_id, serial,
-            pred=lambda p: (p.get("cola_edificio") or {}).get("id") == "planta_solar",
+            pred=lambda p: (p.get("cola_edificio") or [{}])[0].get("id") == "mina_metal",
             timeout=20,
         )
-        hay_cola = estado is not None and estado.get("cola_edificio") is not None
-        fin = (estado or {}).get("cola_edificio", {}).get("fin", 0) if hay_cola else 0
+        hay_cola = bool(estado and estado.get("cola_edificio"))
+        fin = (estado["cola_edificio"][0].get("fin", 0) if hay_cola else 0)
         check("Acción del XDC crea cola de construcción con progreso",
               hay_cola and fin > time.time() - 60,
               f"fin={fin}, ahora={int(time.time())}")
 
         espera = max(0, fin - time.time()) + 2.5
         time.sleep(espera)
-        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "planta_solar", 1,
-                                       timeout=25)
-        check("La construcción termina sola (nivel 1) — el juego avanza",
-              nivel_de(estado, "planta_solar") == 1)
-
-        enviar_accion(rpc, acc_j, xdc_id,
-                      {"accion": "construir", "edificio_id": "mina_metal"})
-        estado, serial = leer_estado(
-            rpc, acc_j, xdc_id, serial,
-            pred=lambda p: (p.get("cola_edificio") or {}).get("id") == "mina_metal",
-            timeout=20,
-        )
-        fin = (estado or {}).get("cola_edificio", {}).get("fin", 0) if estado else 0
-        time.sleep(max(0, fin - time.time()) + 2.5)
         estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_metal", 1,
                                        timeout=25)
-        check("Segunda construcción (Mina de Metal) completa",
+        check("La construcción termina sola (nivel 1) — el juego avanza",
               nivel_de(estado, "mina_metal") == 1)
+
+        enviar_accion(rpc, acc_j, xdc_id,
+                      {"accion": "construir", "edificio_id": "mina_crystal"})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: (p.get("cola_edificio") or [{}])[0].get("id") == "mina_crystal",
+            timeout=20,
+        )
+        fin = (estado["cola_edificio"][0].get("fin", 0)
+               if estado and estado.get("cola_edificio") else 0)
+        time.sleep(max(0, fin - time.time()) + 2.5)
+        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_crystal", 1,
+                                       timeout=25)
+        check("Segunda construcción (Mina de Cristal) completa",
+              nivel_de(estado, "mina_crystal") == 1)
 
         base = (estado or {}).get("recursos", {}).get("metal")
         tick_base = (estado or {}).get("t")

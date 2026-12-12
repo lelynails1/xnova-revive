@@ -206,6 +206,8 @@ CREACION_RECURSOS = {"metal": 8000, "cristal": 5000, "deuterio": 2500}
 COLA_EDIFICIO = "edificio"
 COLA_INVESTIGACION = "investigacion"
 COLA_NAVES = "naves"
+MAX_COLA_EDIFICIO = 6          # trabajos de construcción en cola a la vez
+ENERGIA_FACTOR_MINIMO = 0.5    # sin energía la producción nunca baja del50%
 
 
 # ---------------------------------------------------------------------------
@@ -256,10 +258,12 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         "creado": now,
         "tick": now,
         "recursos": dict(CREACION_RECURSOS),
-        "edificios": {k: 0 for k in EDIFICIOS},
+        # Planta solar inicial: las primeras minas producen desde el minuto1
+        # (sin ella el factor de energía era0 y «no aumentaban los recursos»).
+        "edificios": {**{k: 0 for k in EDIFICIOS}, "planta_solar": 1},
         "investigaciones": {k: 0 for k in TECNOLOGIAS},
         "naves": {k: 0 for k in NAVES},
-        "cola_edificio": None,
+        "cola_edificio": [],
         "cola_investigacion": None,
         "cola_naves": [],
         "flotas": [],
@@ -292,13 +296,23 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
         _devengar_produccion(state, dt)
         state["tick"] = now
 
-    # Cola de edificios
+    # Cola de edificios (lista en cadena, hasta MAX_COLA_EDIFICIO).
+    # Los estados antiguos guardaban un dict suelto: se normaliza aquí.
     cola = state.get("cola_edificio")
-    if cola and now >= cola["fin"]:
-        eid = cola["id"]
-        state["edificios"][eid] = cola["nivel"]
-        eventos.append(f"Edificio completado: {EDIFICIOS[eid]['nombre']} nivel {cola['nivel']}")
-        state["cola_edificio"] = None
+    if isinstance(cola, dict):
+        cola = [cola]
+        state["cola_edificio"] = cola
+    cola = cola or []
+    while cola and now >= cola[0]["fin"]:
+        item = cola.pop(0)
+        eid = item["id"]
+        state["edificios"][eid] = max(
+            state["edificios"].get(eid, 0), int(item["nivel"])
+        )
+        eventos.append(
+            f"Edificio completado: {EDIFICIOS[eid]['nombre']} nivel {item['nivel']}"
+        )
+    state["cola_edificio"] = cola
 
     # Cola de investigación
     cola = state.get("cola_investigacion")
@@ -370,7 +384,13 @@ def energia_actual(state: dict[str, Any]) -> dict[str, float]:
         1 + 0.08 * inv.get("tecnologia_energia", 0)
     )
     consumo = sum(_produccion_base(ed.get(k, 0), v) for k, v in _CONSUMO_K.items())
-    factor = 1.0 if consumo <= 0 else min(1.0, solar / consumo)
+    # Piso de50%: aunque falte energía el imperio siempre produce algo
+    # (antes el factor era0 y «no aumentaban los recursos» tras mejorar minas).
+    factor = (
+        1.0
+        if consumo <= 0
+        else max(ENERGIA_FACTOR_MINIMO, min(1.0, solar / consumo))
+    )
     return {"producida": round(solar, 1), "usada": round(consumo, 1), "factor": factor}
 
 
@@ -389,8 +409,18 @@ def tasas_produccion(state: dict[str, Any]) -> dict[str, float]:
 # Requisitos y validación
 # ---------------------------------------------------------------------------
 
-def _cumple_requisitos(state: dict[str, Any], req: dict[str, int]) -> tuple[bool, str]:
-    ed, inv = state["edificios"], state["investigaciones"]
+def _cumple_requisitos(
+    state: dict[str, Any],
+    req: dict[str, int],
+    ed_efectivo: dict[str, int] | None = None,
+) -> tuple[bool, str]:
+    """Comprueba requisitos. ``ed_efectivo`` incluye los niveles ya en cola.
+
+    Así, si encolaste Mina Nv1, puedes encolar la Fábrica que la requiere
+    Nv2: los trabajos en cola cuentan como nivel efectivo.
+    """
+    ed = ed_efectivo if ed_efectivo is not None else state["edificios"]
+    inv = state["investigaciones"]
     for k, v in req.items():
         if k in TECNOLOGIAS:
             nivel = inv.get(k, 0)
@@ -401,6 +431,18 @@ def _cumple_requisitos(state: dict[str, Any], req: dict[str, int]) -> tuple[bool
         if nivel < v:
             return False, f"Requiere {nombre} nivel {v}"
     return True, ""
+
+
+def _edificios_efectivos(state: dict[str, Any]) -> dict[str, int]:
+    """Niveles actuales + trabajos en cola de construcción."""
+    efectivos = dict(state["edificios"])
+    cola = state.get("cola_edificio") or []
+    if isinstance(cola, dict):
+        cola = [cola]
+    for item in cola:
+        eid = item["id"]
+        efectivos[eid] = efectivos.get(eid, 0) + 1
+    return efectivos
 
 
 def _puede_pagar(state: dict[str, Any], coste: dict[str, int]) -> tuple[bool, str]:
@@ -433,13 +475,16 @@ def accion_construir(
     settle(state, now)
     if edificio_id not in EDIFICIOS:
         return False, "Edificio desconocido"
-    if state.get("cola_edificio"):
-        return False, "Ya hay un edificio en construcción"
-    nivel = state["edificios"].get(edificio_id, 0)
+    cola = state.get("cola_edificio") or []
+    if len(cola) >= MAX_COLA_EDIFICIO:
+        return False, f"Cola de construcción llena ({MAX_COLA_EDIFICIO} máximo)"
+    # Nivel efectivo = actual + lo ya encolado (misma cadena de trabajos).
+    efectivos = _edificios_efectivos(state)
+    nivel = efectivos.get(edificio_id, 0)
     definicion = EDIFICIOS[edificio_id]
     if nivel >= definicion["max"]:
         return False, "Nivel máximo alcanzado"
-    ok, msg = _cumple_requisitos(state, definicion["requisitos"])
+    ok, msg = _cumple_requisitos(state, definicion["requisitos"], ed_efectivo=efectivos)
     if not ok:
         return False, msg
     coste = coste_edificio(edificio_id, nivel)
@@ -447,18 +492,27 @@ def accion_construir(
     if not ok:
         return False, msg
     dur = tiempo_por_coste(
-        coste, DIVISOR_TIEMPO_EDIFICIO, state["edificios"].get("fabrica_roboticas", 0)
+        coste, DIVISOR_TIEMPO_EDIFICIO, efectivos.get("fabrica_roboticas", 0)
     )
     _pagar(state, coste)
-    state["cola_edificio"] = {
-        "id": edificio_id,
-        "nivel": nivel + 1,
-        "inicio": now,
-        "fin": now + dur,
-        "dur": dur,
-        "coste": coste,
-    }
-    return True, f"Construyendo {definicion['nombre']} nivel {nivel + 1}"
+    # Cadena: cada trabajo empieza cuando termina el anterior.
+    inicio = cola[-1]["fin"] if cola else now
+    cola.append(
+        {
+            "id": edificio_id,
+            "nivel": nivel + 1,
+            "inicio": inicio,
+            "fin": inicio + dur,
+            "dur": dur,
+            "coste": coste,
+        }
+    )
+    state["cola_edificio"] = cola
+    return (
+        True,
+        f"Construyendo {definicion['nombre']} nivel {nivel + 1}"
+        + (f" · cola {len(cola)}/{MAX_COLA_EDIFICIO}" if len(cola) > 1 else ""),
+    )
 
 
 def accion_investigar(
@@ -622,8 +676,10 @@ def _resolver_expedicion(
         restante -= parte
     reparto["deuterio"] = max(0.0, restante)
 
-    # Pérdidas de naves (el blindaje las reduce)
-    perdida_prob = min(0.5, 0.15 * (1 - 0.10 * inv.get("tecnologia_blindaje", 0)))
+    # Pérdidas de naves (el blindaje las reduce; nunca por debajo de0)
+    perdida_prob = max(
+        0.0, min(0.5, 0.15 * (1 - 0.05 * inv.get("tecnologia_blindaje", 0)))
+    )
     perdidas: dict[str, int] = {}
     for k, c in fl["naves"].items():
         perdidas[k] = sum(1 for _ in range(c) if rng.random() < perdida_prob)
@@ -669,12 +725,17 @@ def accion_cancelar(
     now = _now() if now is None else now
     settle(state, now)
     if cola == COLA_EDIFICIO:
-        c = state.get("cola_edificio")
-        if not c:
+        queue = state.get("cola_edificio") or []
+        if isinstance(queue, dict):
+            queue = [queue]
+        if not queue:
             return False, "No hay edificios en construcción"
-        _devolver(state, c.get("coste", {}), 0.75)
-        state["cola_edificio"] = None
-        return True, "Construcción cancelada (75% de reembolso)"
+        # Se cancela el ÚLTIMO pedido (la cadena de arriba no se toca).
+        item = queue.pop()
+        _devolver(state, item.get("coste", {}), 0.75)
+        state["cola_edificio"] = queue
+        nombre = EDIFICIOS[item["id"]]["nombre"]
+        return True, f"{nombre} nivel {item['nivel']} cancelado (75% de reembolso)"
     if cola == COLA_INVESTIGACION:
         c = state.get("cola_investigacion")
         if not c:
@@ -714,6 +775,15 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
     rec = state["recursos"]
     energia = energia_actual(state)
     tasas = tasas_produccion(state)
+    # Niveles ya encolados: el «siguiente» mostrado es el que tocaría
+    # comprar ahora (coste y requisitos reales de la próxima cola).
+    cola_ui = state.get("cola_edificio") or []
+    if isinstance(cola_ui, dict):
+        cola_ui = [cola_ui]
+    encolados: dict[str, int] = {}
+    for it in cola_ui:
+        encolados[it["id"]] = encolados.get(it["id"], 0) + 1
+    efectivos = _edificios_efectivos(state)
 
     def _siguiente(coste_fn, definicion, nivel, aceleracion):
         if nivel >= definicion["max"]:
@@ -728,16 +798,18 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
     def defs_edificio(eid: str) -> dict[str, Any]:
         d = EDIFICIOS[eid]
         nivel = ed.get(eid, 0)
+        eff = efectivos.get(eid, nivel)
         return {
             "id": eid,
             "nombre": d["nombre"],
             "icono": d["icono"],
             "desc": d["desc"],
             "nivel": nivel,
+            "encolados": encolados.get(eid, 0),
             "max": d["max"],
             "requisitos": d["requisitos"],
             "siguiente": _siguiente(
-                lambda n: coste_edificio(eid, n), d, nivel, ed.get("fabrica_roboticas", 0)
+                lambda n: coste_edificio(eid, n), d, eff, efectivos.get("fabrica_roboticas", 0)
             ),
         }
 
@@ -798,7 +870,8 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
             "energia": energia,
         },
         "edificios": [defs_edificio(k) for k in EDIFICIOS],
-        "cola_edificio": state.get("cola_edificio"),
+        "cola_edificio": cola_ui,
+        "max_cola_edificio": MAX_COLA_EDIFICIO,
         "investigaciones": [defs_tech(k) for k in TECNOLOGIAS],
         "cola_investigacion": state.get("cola_investigacion"),
         "naves": [defs_nave(k) for k in NAVES],
@@ -827,11 +900,15 @@ def resumen_texto(state: dict[str, Any], now: int | None = None) -> str:
         f"⚡ Energía: {int(en['producida'])} / {int(en['usada'])} "
         f"(eficiencia {int(en['factor'] * 100)}%)",
     ]
-    if state.get("cola_edificio"):
-        c = state["cola_edificio"]
+    cola = state.get("cola_edificio") or []
+    if isinstance(cola, dict):
+        cola = [cola]
+    if cola:
+        c = cola[0]
+        extra = f" (+{len(cola) - 1} más en cola)" if len(cola) > 1 else ""
         lineas.append(
             f"🏗 En construcción: {EDIFICIOS[c['id']]['nombre']} nivel {c['nivel']} "
-            f"(faltan {max(0, c['fin'] - now)}s)"
+            f"(faltan {max(0, c['fin'] - now)}s){extra}"
         )
     if state.get("cola_investigacion"):
         c = state["cola_investigacion"]
