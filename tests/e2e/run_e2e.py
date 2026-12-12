@@ -335,10 +335,11 @@ def main() -> int:
             raise RuntimeError("No llegó el XDC; abortando.")
 
         estado, serial = leer_estado(rpc, acc_j, xdc_id, 0, timeout=30)
+        metal0 = (estado or {}).get("recursos", {}).get("metal")
         check(
             "Estado inicial en el XDC (recursos de creación)",
-            estado is not None and estado.get("recursos", {}).get("metal") == 8000,
-            f"metal={estado.get('recursos', {}).get('metal') if estado else None}",
+            estado is not None and metal0 is not None and 8000 <= metal0 < 8100,
+            f"metal={metal0}",
         )
 
         # ---------- construcción real ----------
@@ -359,10 +360,10 @@ def main() -> int:
 
         espera = max(0, fin - time.time()) + 2.5
         time.sleep(espera)
-        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_metal", 1,
+        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_metal", 3,
                                        timeout=25)
-        check("La construcción termina sola (nivel 1) — el juego avanza",
-              nivel_de(estado, "mina_metal") == 1)
+        check("La construcción termina sola (Nv2→3) — el juego avanza",
+              nivel_de(estado, "mina_metal") == 3)
 
         enviar_accion(rpc, acc_j, xdc_id,
                       {"accion": "construir", "edificio_id": "mina_crystal"})
@@ -374,10 +375,10 @@ def main() -> int:
         fin = (estado["cola_edificio"][0].get("fin", 0)
                if estado and estado.get("cola_edificio") else 0)
         time.sleep(max(0, fin - time.time()) + 2.5)
-        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_crystal", 1,
+        estado, serial = esperar_nivel(rpc, acc_j, xdc_id, serial, "mina_crystal", 3,
                                        timeout=25)
-        check("Segunda construcción (Mina de Cristal) completa",
-              nivel_de(estado, "mina_crystal") == 1)
+        check("Segunda construcción (Mina de Cristal Nv2→3) completa",
+              nivel_de(estado, "mina_crystal") == 3)
 
         # ---------- mecánicas nuevas: ⚡acelerar, cancelar, mercado ----------
         print("4b/5 Mecánicas: acelerar, cancelar, mercado…", flush=True)
@@ -393,11 +394,11 @@ def main() -> int:
         enviar_accion(rpc, acc_j, xdc_id, {"accion": "acelerar", "cola": "edificio"})
         estado, serial = leer_estado(
             rpc, acc_j, xdc_id, serial,
-            pred=lambda p: nivel_de(p, "mina_metal") == 2, timeout=15,
+            pred=lambda p: nivel_de(p, "mina_metal") == 4, timeout=15,
         )
         de1 = (estado or {}).get("recursos", {}).get("deuterio")
         check("⚡acelerar termina la construcción al instante",
-              nivel_de(estado, "mina_metal") == 2,
+              nivel_de(estado, "mina_metal") == 4,
               f"mina_metal={nivel_de(estado, 'mina_metal')}")
         check("⚡acelerar cobra deuterio (0,5💧/segundo)",
               de0 is not None and de1 is not None and de1 < de0,
@@ -430,12 +431,12 @@ def main() -> int:
         estado, serial = leer_estado(
             rpc, acc_j, xdc_id, serial,
             # tolerancia: la producción activa añade una fracción por segundo
-            pred=lambda p: abs((p.get("recursos", {}).get("cristal") or 0) - objetivo) < 2,
+            pred=lambda p: abs((p.get("recursos", {}).get("cristal") or 0) - objetivo) < 10,
             timeout=15,
         )
         cristal1 = (estado or {}).get("recursos", {}).get("cristal")
         check("Mercado:100⛏ →60💎 exactos (ratio + comisión10%)",
-              estado is not None and abs((cristal1 or 0) - objetivo) < 2,
+              estado is not None and abs((cristal1 or 0) - objetivo) < 10,
               f"cristal {cristal0} → {cristal1} (objetivo {objetivo})")
 
         # /top: ranking con el propio imperio
@@ -510,7 +511,7 @@ def main() -> int:
             estado, _ = leer_estado(rpc, acc_j, xdc2, 0, timeout=25)
             check(
                 "El XDC restaurado muestra el imperio (progreso conservado)",
-                nivel_de(estado, "mina_metal") == 2,
+                nivel_de(estado, "mina_metal") == 4,
                 f"mina_metal={nivel_de(estado, 'mina_metal')}",
             )
 

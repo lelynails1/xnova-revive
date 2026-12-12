@@ -40,7 +40,7 @@
 | 🔬 Ciencia | 9 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, plasma, materiales, **navegación** −6% duración de expediciones, **ingeniería** −8% tiempo de edificios) |
 | 🚀 Astillero | **26 tipos de naves** en6 tiers (drones, transportes, cazas, escoltas, destructores, portaaviones, Titán, Leviatán, Estación de Guerra…) con bonus de botín/escudo por modelo y precios iniciales ajustados para arrancar rápido |
 | 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
-| ⚡ Economía | Producción por tiempo real (×6 más rápida que el clásico), límites de almacén y eficiencia energética |
+| ⚡ Economía | Producción por tiempo real **×60 más rápida que el clásico** (minas iniciales Nv2: metal +1,2/s desde el minuto0), límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
 | ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
 | 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking) |

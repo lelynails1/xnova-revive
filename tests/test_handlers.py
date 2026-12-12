@@ -281,7 +281,7 @@ class TestAccionesXDC(Base):
         guardado = self.store.get_jugador(self.k(self.chat))["estado"]
         # 1) la cola completada se persistió
         self.assertEqual(guardado["cola_edificio"], [])
-        self.assertEqual(guardado["edificios"]["mina_metal"], 1)
+        self.assertEqual(guardado["edificios"]["mina_metal"], 3)
         # 2) el reloj avanzó (no instantánea vieja)
         self.assertGreater(guardado["tick"], ahora - 60)
 
@@ -301,9 +301,9 @@ class TestAccionesXDC(Base):
 
     def test_accion_invalida_genera_aviso(self):
         msg_id = self._start()
-        # sin recursos para la fábrica de robots
+        # el Astillero exige Fábrica de Robots Nv2 (inicial:0) → requisito
         self.rpc.simular_accion_xdc(
-            msg_id, {"accion": "construir", "edificio_id": "fabrica_roboticas"}
+            msg_id, {"accion": "construir", "edificio_id": "astillero"}
         )
         self.bot.on_webxdc_update(1, msg_id)
         upd = self.rpc.ultima_actualizacion(msg_id)
@@ -431,12 +431,12 @@ class TestConversacionCompleta(Base):
         # 4. la construcción termina (el tiempo pasa)
         fin = estado["cola_edificio"][0]["fin"]
         game.settle(estado, fin)
-        self.assertEqual(estado["edificios"]["mina_metal"], 1)
+        self.assertEqual(estado["edificios"]["mina_metal"], 3)
         self.store.guardar_estado(self.k(chat), estado)
         # 5. consulta su estado por texto
         msg.text = "/status"
         self.bot.cmd_status(1, msg)
-        self.assertTrue(any("Puntos: 2" in t for t in self.rpc.textos(chat)))
+        self.assertTrue(any("Puntos: 8" in t for t in self.rpc.textos(chat)))
         # 6. pierde el XDC y lo restaura
         msg.text = "/restore"
         self.bot.cmd_restore(1, msg)
@@ -445,7 +445,7 @@ class TestConversacionCompleta(Base):
         msg_id2 = self.rpc.xdc_ids[-1]
         upd = self.rpc.ultima_actualizacion(msg_id2)
         mina = [e for e in upd["payload"]["edificios"] if e["id"] == "mina_metal"][0]
-        self.assertEqual(mina["nivel"], 1)
+        self.assertEqual(mina["nivel"], 3)
         # 8. la bienvenida no se repite en ningún paso
         self.assertEqual(
             sum("Bienvenido" in t for t in self.rpc.textos(chat)), 1
@@ -516,7 +516,7 @@ class TestTickerYOutbox(Base):
         # 3) y el estado quedó persistido (sin cola, con el nivel)
         guardado = self.store.get_jugador(self.k(self.chat))["estado"]
         self.assertEqual(guardado["cola_edificio"], [])
-        self.assertEqual(guardado["edificios"]["mina_metal"], 1)
+        self.assertEqual(guardado["edificios"]["mina_metal"], 3)
 
     def test_tick_latido_periodico_sin_acciones(self):
         """Con el XDC abierto y sin colas, el ticker mantiene viva la UI."""

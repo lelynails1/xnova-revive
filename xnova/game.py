@@ -459,8 +459,8 @@ NAVES: dict[str, dict[str, Any]] = {
 }
 
 # Producción por hora con nivel L: k * L * 1.1**L  (clásico xNova/OGame).
-# ×6 respecto al clásico: la progresión inicial se siente viva.
-_PROD_K = {"metal": 180.0, "cristal": 120.0, "deuterio": 60.0, "solar": 120.0}
+# ×60 respecto al clásico: los recursos suben visiblemente cada segundo.
+_PROD_K = {"metal": 1800.0, "cristal": 1200.0, "deuterio": 600.0, "solar": 1200.0}
 # Consumo energético por nivel: k * L * 1.1**L.
 _CONSUMO_K = {"mina_metal": 10.0, "mina_crystal": 10.0, "sintr_deuterio": 20.0}
 _PRODUCION_EDIFICIO = {"metal": "mina_metal", "cristal": "mina_crystal", "deuterio": "sintr_deuterio"}
@@ -560,9 +560,15 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         "creado": now,
         "tick": now,
         "recursos": dict(CREACION_RECURSOS),
-        # Planta solar inicial: las primeras minas producen desde el minuto1
-        # (sin ella el factor de energía era0 y «no aumentaban los recursos»).
-        "edificios": {**{k: 0 for k in EDIFICIOS}, "planta_solar": 1},
+        # Imperio inicial con producción real desde el minuto0:
+        # minas Nv2 + sintetizador Nv2 + planta solar Nv1.
+        "edificios": {
+            **{k: 0 for k in EDIFICIOS},
+            "planta_solar": 1,
+            "mina_metal": 2,
+            "mina_crystal": 2,
+            "sintr_deuterio": 2,
+        },
         "investigaciones": {k: 0 for k in TECNOLOGIAS},
         "naves": {k: 0 for k in NAVES},
         "cola_edificio": [],
