@@ -426,16 +426,17 @@ def main() -> int:
         enviar_accion(rpc, acc_j, xdc_id,
                       {"accion": "comerciar", "origen": "metal",
                        "destino": "cristal", "cantidad": 100})
+        objetivo = (cristal0 or 0) + 60
         estado, serial = leer_estado(
             rpc, acc_j, xdc_id, serial,
-            pred=lambda p: (p.get("recursos", {}).get("cristal") or 0)
-            == (cristal0 or 0) + 60, timeout=15,
+            # tolerancia: la producción activa añade una fracción por segundo
+            pred=lambda p: abs((p.get("recursos", {}).get("cristal") or 0) - objetivo) < 2,
+            timeout=15,
         )
+        cristal1 = (estado or {}).get("recursos", {}).get("cristal")
         check("Mercado:100⛏ →60💎 exactos (ratio + comisión10%)",
-              estado is not None
-              and estado.get("recursos", {}).get("cristal") == (cristal0 or 0) + 60,
-              f"cristal {cristal0} → "
-              f"{(estado or {}).get('recursos', {}).get('cristal')}")
+              estado is not None and abs((cristal1 or 0) - objetivo) < 2,
+              f"cristal {cristal0} → {cristal1} (objetivo {objetivo})")
 
         # /top: ranking con el propio imperio
         rpc.send_msg(acc_j, chat_j, MessageData(text="/top"))

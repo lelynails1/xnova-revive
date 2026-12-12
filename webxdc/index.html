@@ -125,8 +125,9 @@
 .lrow .ltxt{flex:1;min-width:0}
 .lrow .ltxt b{display:block;font-size:13px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip}
 .lrow .ltxt span{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lrow .btn{flex:0 0 auto;padding:7px 10px;font-size:12px}
-.lrow .btn.mini-btn{min-width:38px;padding:7px 6px;font-size:15px;font-weight:800}
+.lrow .btn{flex:0 0 auto;width:auto;min-width:0;padding:5px 8px;font-size:12px}
+.lrow .btn.mini-btn{width:auto;min-width:30px;height:30px;padding:0 7px;font-size:16px;
+  font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 /* mercado */
 .market{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:8px}
 .mrow{display:flex;align-items:center;gap:8px;margin:6px 0}
@@ -251,7 +252,9 @@ function reqTxt(req){
     laboratorio_avanzado:"Lab. Avanzado", tecnologia_energia:"Tec. Energía",
     tecnologia_combustion:"Tec. Combustión", tecnologia_impulso:"Tec. Impulso",
     tecnologia_laser:"Tec. Láser", tecnologia_blindaje:"Tec. Blindaje",
-    tecnologia_plasma:"Tec. Plasma", tecnologia_materiales:"Tec. Materiales"};
+    tecnologia_plasma:"Tec. Plasma", tecnologia_materiales:"Tec. Materiales",
+    tecnologia_navegacion:"Tec. Navegación", tecnologia_ingenieria:"Tec. Ingeniería",
+    observatorio:"Observatorio", taller_componentes:"Taller Componentes"};
   var partes = [];
   for (var k in req) partes.push((nombres[k]||k) + " Nv " + req[k]);
   return "Requiere: " + partes.join(", ");

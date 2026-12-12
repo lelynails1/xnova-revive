@@ -36,11 +36,11 @@
 
 | Área | Contenido |
 |---|---|
-| 🏗 Edificios | 12 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes, **puerto espacial**, **laboratorio avanzado**) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
-| 🔬 Ciencia | 7 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, **plasma** −10% tiempo de naves, **materiales** −8% coste de naves) |
-| 🚀 Astillero | 6 tipos de naves con construcción en serie (cargueros, luchador, sonda, **crucero** +8% botín, **acorazado** −6% pérdidas); precios iniciales ajustados para arrancar rápido |
+| 🏗 Edificios | 14 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes, puerto espacial, laboratorio avanzado, **observatorio** +5% botín, **taller de componentes** −5% coste naves) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
+| 🔬 Ciencia | 9 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, plasma, materiales, **navegación** −6% duración de expediciones, **ingeniería** −8% tiempo de edificios) |
+| 🚀 Astillero | **26 tipos de naves** en6 tiers (drones, transportes, cazas, escoltas, destructores, portaaviones, Titán, Leviatán, Estación de Guerra…) con bonus de botín/escudo por modelo y precios iniciales ajustados para arrancar rápido |
 | 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
-| ⚡ Economía | Producción por tiempo real, límites de almacén y eficiencia energética |
+| ⚡ Economía | Producción por tiempo real (×6 más rápida que el clásico), límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
 | ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
 | 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking) |
@@ -94,7 +94,7 @@ python -m unittest discover -s tests   # 60 pruebas unitarias
 python tests/e2e/run_e2e.py            # E2E real:15 comprobaciones
 ```
 
-**89 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
+**102 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
 flotas), persistencia, flujo completo del bot con RPC simulado (bienvenida →
 `/start` → acciones del XDC → `/restore`, sin reprocesos tras reinicio,
 **progreso liquidado y persistido con el tiempo**), y formato del `.xdc`

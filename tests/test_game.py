@@ -403,6 +403,75 @@ class TestNavesNuevasYMejoras(unittest.TestCase):
         self.assertGreaterEqual(s["naves"]["crucero"] + s["naves"]["acorazado"], 1)
 
 
+class TestContenidoGrande(unittest.TestCase):
+    def test_al_menos_20_naves_validas(self):
+        """Mínimo20 naves; todas con coste, requisitos e icono resoluble."""
+        self.assertGreaterEqual(len(game.NAVES), 20)
+        s = game.nuevo_estado()
+        for k, d in game.NAVES.items():
+            self.assertIn("coste", d, k)
+            self.assertIn("capacidad", d, k)
+            self.assertIn("icono", d, k)
+            self.assertTrue(d["requisitos"], k)
+        # con el imperio al máximo, TODOS los requisitos se cumplen
+        for eid in game.EDIFICIOS:
+            s["edificios"][eid] = 99
+        for tid in game.TECNOLOGIAS:
+            s["investigaciones"][tid] = 99
+        for k, d in game.NAVES.items():
+            ok, msg = game._cumple_requisitos(s, d["requisitos"])
+            self.assertTrue(ok, f"{k}: {msg}")
+
+    def test_produccion_inicial_multiplicada(self):
+        """Los recursos suben mucho más rápido que en el clásico (×6)."""
+        s = game.nuevo_estado()
+        s["edificios"]["mina_metal"] = 1
+        t = game.tasas_produccion(s)
+        self.assertGreater(t["metal"], 150)   # antes≈33/h, ahora ≈198/h
+
+    def test_taller_componentes_descuenta_naves(self):
+        s = game.nuevo_estado()
+        f0 = game.factor_coste_nave(s)
+        s["edificios"]["taller_componentes"] = 4
+        f1 = game.factor_coste_nave(s)
+        self.assertLess(f1, f0)
+        self.assertAlmostEqual(f1, 0.8)        # -5%×4 niveles
+
+    def test_ingenieria_acelera_edificios(self):
+        s = game.nuevo_estado()
+        s["edificios"]["mina_metal"] = 5
+        s["recursos"].update({"metal": 100000, "cristal": 100000, "deuterio": 10000})
+        game.accion_construir(s, "centro_investigacion", now=1000)
+        dur0 = s["cola_edificio"][0]["dur"]
+        s2 = game.nuevo_estado()
+        s2["edificios"]["mina_metal"] = 5
+        s2["investigaciones"]["tecnologia_ingenieria"] = 5
+        s2["recursos"].update({"metal": 100000, "cristal": 100000, "deuterio": 10000})
+        game.accion_construir(s2, "centro_investigacion", now=1000)
+        self.assertLess(s2["cola_edificio"][0]["dur"], dur0)
+
+    def test_navegacion_acelera_expediciones(self):
+        s = game.nuevo_estado()
+        s["naves"]["carguero"] = 1
+        game.accion_expedicion(s, {"carguero": 1}, now=1000)
+        dur0 = s["flotas"][0]["dur"]
+        s2 = game.nuevo_estado()
+        s2["naves"]["carguero"] = 1
+        s2["investigaciones"]["tecnologia_navegacion"] = 5
+        game.accion_expedicion(s2, {"carguero": 1}, now=1000)
+        self.assertLess(s2["flotas"][0]["dur"], dur0)
+
+    def test_observatorio_es_construible(self):
+        s = game.nuevo_estado()
+        s["edificios"]["centro_investigacion"] = 2
+        s["recursos"].update({"metal": 10000, "cristal": 10000, "deuterio": 10000})
+        ok, msg = game.accion_construir(s, "observatorio", now=1000)
+        self.assertTrue(ok, msg)
+        ok, msg = game.accion_construir(s, "taller_componentes", now=1000)
+        # taller requiere astillero3: aún no
+        self.assertFalse(ok)
+
+
 class TestExpediciones(unittest.TestCase):
     def _con_naves(self):
         s = game.nuevo_estado()
