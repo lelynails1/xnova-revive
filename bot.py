@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
+import ssl
 import sys
 import threading
 import time
@@ -51,9 +53,11 @@ from deltachat2 import (  # noqa: E402
 from deltachat2.types import (  # noqa: E402
     EventTypeSecurejoinInviterProgress,
     EventTypeWebxdcStatusUpdate,
+    Socket,
 )
 
 from xnova.handlers import GameBot  # noqa: E402
+from xnova.rpc import asegurar_en_path  # noqa: E402
 from xnova.store import Store  # noqa: E402
 from xnova.xdc import build_xdc  # noqa: E402
 
@@ -141,9 +145,28 @@ def _asegurar_cuenta(bot, args) -> int | None:
     def configurar() -> None:
         if addr_env and pw_env:
             bot.logger.info("Configurando cuenta %s (credenciales de entorno)…", addr_env)
-            rpc.add_or_update_transport(
-                accid, EnteredLoginParam(addr=addr_env, password=pw_env)
-            )
+            param = EnteredLoginParam(addr=addr_env, password=pw_env)
+            # Servidores propios opcionales (correo local, chatmail propio, tests):
+            #   DC_IMAP_SERVER/DC_IMAP_PORT/DC_IMAP_SECURITY
+            #   DC_SMTP_SERVER/DC_SMTP_PORT/DC_SMTP_SECURITY
+            # Si no se indican, el núcleo autoconfigura desde el dominio.
+            imap_srv = os.environ.get("DC_IMAP_SERVER", "").strip()
+            smtp_srv = os.environ.get("DC_SMTP_SERVER", "").strip()
+            if imap_srv:
+                param.imap_server = imap_srv
+                puerto = os.environ.get("DC_IMAP_PORT", "").strip()
+                param.imap_port = int(puerto) if puerto else None
+                seg = os.environ.get("DC_IMAP_SECURITY", "").strip()
+                if seg:
+                    param.imap_security = Socket(seg)
+            if smtp_srv:
+                param.smtp_server = smtp_srv
+                puerto = os.environ.get("DC_SMTP_PORT", "").strip()
+                param.smtp_port = int(puerto) if puerto else None
+                seg = os.environ.get("DC_SMTP_SECURITY", "").strip()
+                if seg:
+                    param.smtp_security = Socket(seg)
+            rpc.add_or_update_transport(accid, param)
         else:
             qr = C.CUENTA_NUEVA_QR
             bot.logger.info("Creando cuenta nueva en el servidor: %s", qr)
@@ -205,9 +228,80 @@ def on_init(bot, args) -> None:
     _asegurar_cuenta(bot, args)
 
 
+def _diagnosticar_red(bot, addr: str) -> None:
+    """Comprueba desde el propio contenedor si es alcanzable el correo del bot.
+
+    Si el contenedor no puede conectarse a IMAP/SMTP del dominio, el proceso
+    sigue vivo pero nunca recibe mensajes: los clientes se quedan en
+    «Estableciendo cifrado de extremo a extremo garantizado, por favor,
+    espere…» porque la respuesta del bot jamás llega.
+    """
+    dominio = addr.split("@")[-1].strip().lower() if "@" in addr else ""
+    if not dominio:
+        return
+    # (nombre, puerto, ¿exige handshake TLS?)
+    pruebas = (
+        ("IMAP 993 (TLS)", 993, True),
+        ("SMTP 465 (TLS)", 465, True),
+        ("SMTP 587 (STARTTLS)", 587, False),
+    )
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # solo nos importa si responde, no el cert
+    fallos = 0
+    for nombre, puerto, tls in pruebas:
+        try:
+            with socket.create_connection((dominio, puerto), timeout=8) as sock:
+                if tls:
+                    with ctx.wrap_socket(sock, server_hostname=dominio):
+                        pass
+            bot.logger.info("📡 Diagnóstico de red: %s → %s:%s OK",
+                            nombre, dominio, puerto)
+        except OSError as exc:
+            fallos += 1
+            bot.logger.error(
+                "📡 Diagnóstico de red: %s → %s:%s NO ALCANZABLE (%s)",
+                nombre, dominio, puerto, exc,
+            )
+    if fallos:
+        bot.logger.error(
+            "⚠️ Este servidor NO alcanza el correo de %s: el bot no podrá "
+            "recibir mensajes (los clientes se quedan en «Estableciendo "
+            "cifrado…»). Prueba a reiniciar; si persiste, despliega en "
+            "otra plataforma (p. ej. Deplexo) o revisa la conectividad "
+            "de red del panel.",
+            dominio,
+        )
+
+
+_TICKER: dict[str, threading.Thread | None] = {"hilo": None}
+
+
+def _ticker_loop(bot) -> None:
+    """Latido del servidor: cada 5 s liquida el tiempo y empuja el progreso.
+
+    Sin este latido, el estado solo se actualizaba cuando el cliente enviaba
+    algo: si un empuje se perdía o el XDC era antiguo, «no se veía la
+    progresión» aunque el motor avanzara. (Patrón del proyecto de
+    referencia arcane15248-lang/prest1243.)
+    """
+    while True:
+        time.sleep(5)
+        try:
+            if GAME:
+                GAME.tick_periodico()
+        except Exception:  # noqa: BLE001
+            bot.logger.exception("Error en el ticker de progresión")
+
+
 @cli.on_start
 def on_start(bot, _args) -> None:
     """Imprime en los logs el enlace de invitación (visible en Deplexo)."""
+    if _TICKER["hilo"] is None:
+        _TICKER["hilo"] = threading.Thread(
+            target=_ticker_loop, args=(bot,), name="xnova-ticker", daemon=True
+        )
+        _TICKER["hilo"].start()
     rpc = bot.rpc
     for accid in rpc.get_all_account_ids():
         if not rpc.is_configured(accid):
@@ -223,7 +317,19 @@ def on_start(bot, _args) -> None:
         bot.logger.info("🔗 ENLACE DE INVITACIÓN DEL BOT: %s", enlace)
         bot.logger.info("💬 Ábrelo en Delta Chat / ArcaneChat para chatear")
         bot.logger.info("📂 Datos persistentes en: %s", HOME)
+        bot.logger.info(
+            "ℹ️ Si tu cliente se queda en «Estableciendo cifrado…»: revisa "
+            "que escaneaste EL ENLACE ACTUAL de ESTA consola (los enlaces "
+            "de ejecuciones anteriores ya no sirven) y vuelve a enviar "
+            "/start"
+        )
         bot.logger.info("=" * 58)
+        threading.Thread(
+            target=_diagnosticar_red,
+            args=(bot, addr),
+            name="diag-red",
+            daemon=True,
+        ).start()
 
 
 # ---------------------------------------------------------------------------
@@ -312,6 +418,13 @@ def cmd_ping(bot, accid, event) -> None:
     GAME.cmd_ping(accid, event.msg)  # type: ignore[union-attr]
 
 
+@cli.on(events.NewMessage(command="/top"))
+@cli.on(events.NewMessage(command="/ranking"))
+@_requiere_juego
+def cmd_top(bot, accid, event) -> None:
+    GAME.cmd_top(accid, event.msg)  # type: ignore[union-attr]
+
+
 @cli.on(events.NewMessage(is_info=False))
 @_requiere_juego
 def on_texto(bot, accid, event) -> None:
@@ -325,12 +438,19 @@ def on_texto(bot, accid, event) -> None:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Directorio de datos por defecto (se respeta si el usuario pasa -c)
-    if not any(
-        a in ("-c", "--config-dir") or a.startswith("--config-dir=")
-        for a in sys.argv[1:]
-    ):
-        sys.argv[1:1] = ["-c", HOME]
+    # Directorio de datos por defecto (se respeta si el usuario pasa -c) y
+    # subcomando por defecto `serve` — paneles como Wispbyte lanzan
+    # `python bot.py` sin argumentos y deltabot-cli imprimiría su `usage:`
+    # y saldría con código 0 (el panel lo marcaría como crash).
+    from xnova.arranque import preparar_argv
+
+    preparar_argv(sys.argv, HOME)
+    # Paneles como Wispbyte instalan con `pip --prefix .local`: el binario
+    # deltachat-rpc-server queda fuera del PATH y Popen fallaría con
+    # FileNotFoundError. Lo localizamos y lo añadimos al PATH si hace falta.
+    _rpc = asegurar_en_path()
+    if _rpc:
+        logging.getLogger("xnova").debug("deltachat-rpc-server en %s", _rpc)
     try:
         cli.start()
     except KeyboardInterrupt:

@@ -77,5 +77,23 @@ class TestStore(unittest.TestCase):
         self.store = Store(self.db)  # para el tearDown
 
 
+    def test_outbox_actualizaciones(self):
+        """El outbox cohesiona por instancia y se limpia al enviarse."""
+        clave = (1 << 32) | 42
+        self.store.encolar_actualizacion(clave, '{"payload":1}')
+        self.store.encolar_actualizacion(clave, '{"payload":2}')
+        pend = self.store.pendientes_actualizaciones()
+        self.assertEqual(len(pend), 1, "solo debe quedarse el estado más reciente")
+        self.assertEqual(pend[0]["payload"], '{"payload":2}')
+        # otra instancia no interfiera
+        clave2 = (1 << 32) | 43
+        self.store.encolar_actualizacion(clave2, '{"payload":3}')
+        self.assertEqual(len(self.store.pendientes_actualizaciones()), 2)
+        self.store.marcar_actualizacion_enviada(pend[0]["id"])
+        restantes = self.store.pendientes_actualizaciones()
+        self.assertEqual(len(restantes), 1)
+        self.assertEqual(restantes[0]["instclave"], clave2)
+
+
 if __name__ == "__main__":
     unittest.main()

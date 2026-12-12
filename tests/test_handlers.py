@@ -239,7 +239,7 @@ class TestAccionesXDC(Base):
         )
         self.bot.on_webxdc_update(1, msg_id)
         j = self.store.get_jugador(self.k(self.chat))
-        self.assertIsNotNone(j["estado"]["cola_edificio"])
+        self.assertTrue(j["estado"]["cola_edificio"])
         self.assertLess(
             j["estado"]["recursos"]["metal"], game.CREACION_RECURSOS["metal"]
         )
@@ -247,13 +247,63 @@ class TestAccionesXDC(Base):
         self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
         upd = self.rpc.ultima_actualizacion(msg_id)
         self.assertEqual(upd["payload"]["tipo"], "estado")
-        self.assertEqual(upd["payload"]["cola_edificio"]["id"], "mina_metal")
+        self.assertEqual(upd["payload"]["cola_edificio"][0]["id"], "mina_metal")
+
+    def test_progreso_se_persiste_con_el_tiempo(self):
+        """Regresión: el estado liquidado DEBE guardarse (bug "no avanza").
+
+        Antes, on_webxdc_update guardaba ANTES de aplicar el tiempo, así que
+        la producción y las colas completadas nunca se persistían: cada evento
+        recargaba una instantánea vieja y el juego parecía congelado.
+        """
+        import time
+
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # Simulamos el paso del tiempo: cola vencida +60s de reloj.
+        # La planta solar es requisito de energía para que la mina produzca.
+        j = self.store.get_jugador(self.k(self.chat))
+        e = j["estado"]
+        ahora = int(time.time())
+        e["edificios"]["planta_solar"] = 1
+        e["cola_edificio"][0]["fin"] = ahora - 1
+        e["cola_edificio"][0]["inicio"] = ahora - 100
+        e["tick"] = ahora - 60
+        self.store.guardar_estado(self.k(self.chat), e)
+
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+
+        guardado = self.store.get_jugador(self.k(self.chat))["estado"]
+        # 1) la cola completada se persistió
+        self.assertEqual(guardado["cola_edificio"], [])
+        self.assertEqual(guardado["edificios"]["mina_metal"], 3)
+        # 2) el reloj avanzó (no instantánea vieja)
+        self.assertGreater(guardado["tick"], ahora - 60)
+
+        # Segundo tramo: ahora con la mina activa,60s más de producción
+        guardado["tick"] = int(time.time()) - 60
+        metal_antes = guardado["recursos"]["metal"]
+        self.store.guardar_estado(self.k(self.chat), guardado)
+
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        final = self.store.get_jugador(self.k(self.chat))["estado"]
+        self.assertGreater(
+            final["recursos"]["metal"],
+            metal_antes,
+            "la producción debe acumularse y persistirse con el tiempo",
+        )
 
     def test_accion_invalida_genera_aviso(self):
         msg_id = self._start()
-        # sin recursos para la fábrica de robots
+        # el Astillero exige Fábrica de Robots Nv2 (inicial:0) → requisito
         self.rpc.simular_accion_xdc(
-            msg_id, {"accion": "construir", "edificio_id": "fabrica_roboticas"}
+            msg_id, {"accion": "construir", "edificio_id": "astillero"}
         )
         self.bot.on_webxdc_update(1, msg_id)
         upd = self.rpc.ultima_actualizacion(msg_id)
@@ -377,16 +427,16 @@ class TestConversacionCompleta(Base):
         )
         self.bot.on_webxdc_update(1, msg_id)
         estado = self.store.get_jugador(self.k(chat))["estado"]
-        self.assertIsNotNone(estado["cola_edificio"])
+        self.assertTrue(estado["cola_edificio"])
         # 4. la construcción termina (el tiempo pasa)
-        fin = estado["cola_edificio"]["fin"]
+        fin = estado["cola_edificio"][0]["fin"]
         game.settle(estado, fin)
-        self.assertEqual(estado["edificios"]["mina_metal"], 1)
+        self.assertEqual(estado["edificios"]["mina_metal"], 3)
         self.store.guardar_estado(self.k(chat), estado)
         # 5. consulta su estado por texto
         msg.text = "/status"
         self.bot.cmd_status(1, msg)
-        self.assertTrue(any("Puntos: 1" in t for t in self.rpc.textos(chat)))
+        self.assertTrue(any("Puntos: 8" in t for t in self.rpc.textos(chat)))
         # 6. pierde el XDC y lo restaura
         msg.text = "/restore"
         self.bot.cmd_restore(1, msg)
@@ -395,11 +445,128 @@ class TestConversacionCompleta(Base):
         msg_id2 = self.rpc.xdc_ids[-1]
         upd = self.rpc.ultima_actualizacion(msg_id2)
         mina = [e for e in upd["payload"]["edificios"] if e["id"] == "mina_metal"][0]
-        self.assertEqual(mina["nivel"], 1)
+        self.assertEqual(mina["nivel"], 3)
         # 8. la bienvenida no se repite en ningún paso
         self.assertEqual(
             sum("Bienvenido" in t for t in self.rpc.textos(chat)), 1
         )
+
+
+class TestRanking(Base):
+    def test_top_ordena_por_puntos_y_marca_al_jugador(self):
+        # primer imperio: el nuestro (empieza con planta solar =1 punto)
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        # segundo imperio con más puntos
+        estado = game.nuevo_estado("Zoe")
+        estado["edificios"]["mina_metal"] = 7
+        self.store.crear_jugador(self.k(99), "zoe@xnova.test", "Zoe", estado)
+        self.bot.cmd_top(1, msg)
+        textos = self.rpc.textos(self.chat)
+        top = [t for t in textos if "Ranking" in t][-1]
+        self.assertIn("1. Zoe", top)
+        self.assertIn("← tú", top)
+        lineas = top.splitlines()
+        self.assertLess(lineas.index([l for l in lineas if "Zoe" in l][0]),
+                        lineas.index([l for l in lineas if "tú" in l][0]))
+
+
+class TestTickerYOutbox(Base):
+    """Progresión empujada por el servidor (ticker + outbox con reintentos)."""
+
+    def _start(self) -> int:
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return self.rpc.xdc_ids[-1]
+
+    def test_tick_completa_colas_y_empuja_el_aviso(self):
+        """Sin que el cliente envíe nada, el ticker termina la construcción
+        y empuja el estado con el aviso «Edificio completado»."""
+        import time as _t
+
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # La cola vence en el pasado: el próximo tick debe completarla.
+        j = self.store.get_jugador(self.k(self.chat))
+        e = j["estado"]
+        ahora = int(_t.time())
+        e["cola_edificio"][0]["fin"] = ahora - 1
+        e["cola_edificio"][0]["inicio"] = ahora - 100
+        self.store.guardar_estado(self.k(self.chat), e)
+
+        serial_antes = len(self.rpc.actualizaciones[msg_id])
+        self.bot.tick_periodico()
+
+        # 1) se empujó un estado nuevo sin intervención del cliente
+        self.assertGreater(len(self.rpc.actualizaciones[msg_id]), serial_antes)
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        self.assertEqual(upd["payload"]["cola_edificio"], [])
+        self.assertEqual(upd["payload"]["edificios"][0]["nivel"] >= 0, True)
+        # 2) el aviso de completado llega al cliente (toast)
+        avisos = upd["payload"]["avisos"]
+        self.assertTrue(any("completado" in a.lower() for a in avisos), avisos)
+        # 3) y el estado quedó persistido (sin cola, con el nivel)
+        guardado = self.store.get_jugador(self.k(self.chat))["estado"]
+        self.assertEqual(guardado["cola_edificio"], [])
+        self.assertEqual(guardado["edificios"]["mina_metal"], 3)
+
+    def test_tick_latido_periodico_sin_acciones(self):
+        """Con el XDC abierto y sin colas, el ticker mantiene viva la UI."""
+        msg_id = self._start()
+        serial_antes = len(self.rpc.actualizaciones.get(msg_id, []))
+        # último empuje hace2 minutos → el latido (60 s) debe dispararse
+        self.bot._ultimo_push[self.k(self.chat)] = __import__("time").time() - 120
+        self.bot.tick_periodico()
+        self.assertGreater(len(self.rpc.actualizaciones.get(msg_id, [])), serial_antes)
+
+    def test_flush_reintenta_tras_fallo_de_envio(self):
+        """Si el envío falla, la actualización queda encolada y se envía
+        en el siguiente flush (no se pierde el estado)."""
+        msg_id = self._start()
+
+        original = self.rpc.send_webxdc_status_update
+
+        def falla(*a, **k):
+            raise RuntimeError("rate limited")
+
+        enviadas_antes = len(self.rpc.actualizaciones.get(msg_id, []))
+        self.rpc.send_webxdc_status_update = falla
+        self.rpc.simular_accion_xdc(
+            msg_id, {"accion": "construir", "edificio_id": "mina_metal"}
+        )
+        self.bot.on_webxdc_update(1, msg_id)
+
+        # quedó pendiente en el outbox (además de la acción simulada de
+        # entrada, no salió ningún estado nuevo)
+        pendientes = self.store.pendientes_actualizaciones()
+        self.assertTrue(pendientes)
+        self.assertEqual(
+            len(self.rpc.actualizaciones.get(msg_id, [])), enviadas_antes + 1
+        )
+
+        # expira el backoff y el siguiente flush la envía
+        self.bot._reintento.clear()
+        self.rpc.send_webxdc_status_update = original
+        self.bot.flush_actualizaciones()
+        self.assertFalse(self.store.pendientes_actualizaciones())
+        self.assertTrue(self.rpc.actualizaciones.get(msg_id))
+
+    def test_push_frecuente_no_acumula_outbox(self):
+        """El outbox cohesiona: solo queda el estado más reciente."""
+        msg_id = self._start()
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        self.assertFalse(self.store.pendientes_actualizaciones())
 
 
 if __name__ == "__main__":

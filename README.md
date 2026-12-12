@@ -36,12 +36,14 @@
 
 | Área | Contenido |
 |---|---|
-| 🏗 Edificios | 10 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes) con niveles, costes exponenciales y colas |
-| 🔬 Ciencia | 5 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje) |
-| 🚀 Astillero | 4 tipos de naves con construcción en serie |
+| 🏗 Edificios | 14 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes, puerto espacial, laboratorio avanzado, **observatorio** +5% botín, **taller de componentes** −5% coste naves) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
+| 🔬 Ciencia | 9 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, plasma, materiales, **navegación** −6% duración de expediciones, **ingeniería** −8% tiempo de edificios) |
+| 🚀 Astillero | **26 tipos de naves** en6 tiers (drones, transportes, cazas, escoltas, destructores, portaaviones, Titán, Leviatán, Estación de Guerra…) con bonus de botín/escudo por modelo y precios iniciales ajustados para arrancar rápido |
 | 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
-| ⚡ Economía | Producción por tiempo real, límites de almacén y eficiencia energética |
-| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping` |
+| ⚡ Economía | Producción por tiempo real **×60 más rápida que el clásico** (minas iniciales Nv2: metal +1,2/s desde el minuto0), límites de almacén y eficiencia energética |
+| 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
+| ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
+| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking) |
 
 ## 📖 Guías (todo desde el navegador, sin CLI)
 
@@ -53,6 +55,17 @@
 | [docs/GUIA_04_ACTUALIZACIONES.md](docs/GUIA_04_ACTUALIZACIONES.md) | Cómo **actualizar** el bot tras cada cambio en GitHub |
 | [docs/GUIA_05_PRUEBAS_24H.md](docs/GUIA_05_PRUEBAS_24H.md) | Checklist de **pruebas de chat** y de funcionamiento 24 horas |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Flujo de comunicación bot ⇄ XDC y estructura del código |
+
+## 🌐 Despliegue en un clic (navegador, sin CLI)
+
+| Plataforma | Cómo | Guía |
+|---|---|---|
+| **deplexo.com** | Conecta el repo en el panel → despliega → lee el enlace de invitación en los logs | [GUIA_02](docs/GUIA_02_DESPLIEGUE_DEPLEXO.md) |
+| **wispbyte.com** | Crea servidor Free (imagen Python) → **GitHub → Clone** o sube el ZIP → Startup: `bash start.sh` → **Console → Start** | [GUIA_03](docs/GUIA_03_DESPLIEGUE_WISPBYTE.md) |
+
+En ambas plataformas el bot arranca solo (`start.sh` instala lo necesario),
+crea la cuenta la primera vez e imprime en los logs el
+`🔗 ENLACE DE INVITACIÓN DEL BOT`.
 
 ## 🚀 Arranque rápido (local, opcional)
 
@@ -77,13 +90,22 @@ Variables útiles (ver `.env.example`):
 ## 🧪 Pruebas
 
 ```bash
-python -m unittest discover -s tests
+python -m unittest discover -s tests   # 60 pruebas unitarias
+python tests/e2e/run_e2e.py            # E2E real:15 comprobaciones
 ```
 
-**59 pruebas** cubren: motor de juego (producción, costes, colas, flotas),
-persistencia, flujo completo del bot con RPC simulado (bienvenida → `/start`
-→ acciones del XDC → `/restore`, sin reprocesos tras reinicio) y formato del
-`.xdc` (estructura, tamaño, referencias y sintaxis JS).
+**102 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
+flotas), persistencia, flujo completo del bot con RPC simulado (bienvenida →
+`/start` → acciones del XDC → `/restore`, sin reprocesos tras reinicio,
+**progreso liquidado y persistido con el tiempo**), y formato del `.xdc`
+(estructura, tamaño, referencias y sintaxis JS).
+
+**E2E real** (`tests/e2e/`): levanta un correo local IMAP+SMTP en
+`127.0.0.1`, arranca `bot.py serve` y conecta **cuentas Delta Chat reales**
+que se unen por el enlace de invitación, reciben la bienvenida y el XDC,
+construyen, esperan a que termine, verifican que los recursos crecen con el
+tiempo, prueban `/status`, `/ping`, `/restore` y un segundo jugador con
+imperio independiente — todo sin tocar la red externa.
 
 ## 📁 Estructura
 

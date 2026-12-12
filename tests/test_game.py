@@ -12,9 +12,14 @@ class TestEstado(unittest.TestCase):
         s = game.nuevo_estado("Ana")
         self.assertEqual(s["nombre"], "Ana")
         self.assertEqual(s["recursos"]["metal"], game.CREACION_RECURSOS["metal"])
-        self.assertIsNone(s["cola_edificio"])
+        self.assertEqual(s["cola_edificio"], [])
         self.assertEqual(s["naves"]["carguero"], 0)
-        self.assertEqual(sum(s["edificios"].values()), 0)
+        # planta solar inicial: las minas producen desde el minuto1
+        self.assertEqual(s["edificios"]["planta_solar"], 1)
+        self.assertEqual(s["edificios"]["mina_metal"], 2)
+        self.assertEqual(s["edificios"]["mina_crystal"], 2)
+        self.assertEqual(s["edificios"]["sintr_deuterio"], 2)
+        self.assertEqual(sum(s["edificios"].values()), 7)
 
     def test_costes_crecen_exponencial(self):
         c0 = game.coste_edificio("mina_metal", 0)
@@ -30,6 +35,9 @@ class TestEstado(unittest.TestCase):
 class TestProduccion(unittest.TestCase):
     def test_produce_sin_edificios(self):
         s = game.nuevo_estado()
+        # sin minas ni energía: nada debe producirse
+        for k in ("mina_metal", "mina_crystal", "sintr_deuterio", "planta_solar"):
+            s["edificios"][k] = 0
         t0 = s["tick"]
         game.settle(s, t0 + 3600)
         self.assertEqual(s["recursos"]["metal"], game.CREACION_RECURSOS["metal"])
@@ -50,7 +58,8 @@ class TestProduccion(unittest.TestCase):
         en = game.energia_actual(s)
         self.assertEqual(en["producida"], 0)
         self.assertGreater(en["usada"], 0)
-        self.assertEqual(en["factor"], 0.0)
+        # piso del50%: sin energía se produce a la mitad, nunca a cero
+        self.assertEqual(en["factor"], game.ENERGIA_FACTOR_MINIMO)
 
     def test_recursos_no_superan_almacen(self):
         s = game.nuevo_estado()
@@ -59,14 +68,41 @@ class TestProduccion(unittest.TestCase):
         game.settle(s, t0 + 3600 * 24 * 30)  # un mes
         self.assertLessEqual(s["recursos"]["metal"], game.capacidad("metal", 0))
 
+    def test_produce_con_minas_sin_solar_con_piso(self):
+        """Regresión «no aumentan los recursos»: minas sin energía SIGUE
+        produciendo gracias al piso del50% (antes el factor era0)."""
+        s = game.nuevo_estado()
+        s["edificios"]["mina_metal"] = 5
+        s["edificios"]["planta_solar"] = 0  # sin energía
+        s["recursos"]["metal"] = 1000.0
+        t0 = s["tick"]
+        game.settle(s, t0 + 3600)  # una hora
+        self.assertGreater(
+            s["recursos"]["metal"], 1000.0,
+            "con piso de energía la producción nunca debe quedarse a cero",
+        )
+
+    def test_mejorar_mina_aumenta_la_produccion(self):
+        """Mejorar una mina debe elevar la tasa y el crecimiento real."""
+        s = game.nuevo_estado()
+        s["edificios"]["planta_solar"] = 10  # energía de sobra
+        antes = game.tasas_produccion(s)["metal"]
+        s["edificios"]["mina_metal"] += 1
+        despues = game.tasas_produccion(s)["metal"]
+        self.assertGreater(despues, antes)
+        s["recursos"]["metal"] = 0.0
+        t0 = s["tick"]
+        game.settle(s, t0 + 3600)
+        self.assertGreater(s["recursos"]["metal"], despues * 0.9)
+
 
 class TestConstruccion(unittest.TestCase):
     def test_construir_ok(self):
         s = game.nuevo_estado()
         ok, msg = game.accion_construir(s, "mina_metal", now=1000)
         self.assertTrue(ok, msg)
-        self.assertIsNotNone(s["cola_edificio"])
-        self.assertEqual(s["cola_edificio"]["nivel"], 1)
+        self.assertTrue(s["cola_edificio"])
+        self.assertEqual(s["cola_edificio"][0]["nivel"], 3)  # arranca en Nv2
         # paga al iniciar
         self.assertLess(s["recursos"]["metal"], game.CREACION_RECURSOS["metal"])
 
@@ -77,29 +113,71 @@ class TestConstruccion(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("insuficientes", msg)
 
-    def test_construir_ocupa_la_cola(self):
+    def test_cola_de_construccion_hasta_10(self):
+        """La cola admite10 trabajos simultáneos; el undécimo se rechaza."""
         s = game.nuevo_estado()
-        game.accion_construir(s, "mina_metal", now=1000)
+        s["recursos"].update({"metal": 500000, "cristal": 500000, "deuterio": 100000})
+        for _ in range(10):
+            ok, msg = game.accion_construir(s, "mina_metal", now=1000)
+            self.assertTrue(ok, msg)
+        self.assertEqual(len(s["cola_edificio"]), 10)
         ok, msg = game.accion_construir(s, "mina_crystal", now=1000)
         self.assertFalse(ok)
-        self.assertIn("construcción", msg.lower())
+        self.assertIn("llena", msg.lower())
+
+    def test_cola_encadena_niveles_y_costes(self):
+        """Segunda mina en cola: nivel efectivo1 → precio de nivel1→2."""
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        ok, msg = game.accion_construir(s, "mina_metal", now=1001)
+        self.assertTrue(ok, msg)
+        self.assertEqual(s["cola_edificio"][0]["nivel"], 3)
+        self.assertEqual(s["cola_edificio"][1]["nivel"], 4)
+        # encadenado: el segundo empieza cuando termina el primero
+        self.assertEqual(s["cola_edificio"][1]["inicio"], s["cola_edificio"][0]["fin"])
+        # coste del segundo = curva de nivel1 (no repite el de nivel0)
+        self.assertNotEqual(s["cola_edificio"][0]["coste"], s["cola_edificio"][1]["coste"])
+
+    def test_settle_completa_toda_la_cola_en_cadena(self):
+        s = game.nuevo_estado()
+        for _ in range(3):
+            game.accion_construir(s, "mina_metal", now=1000)
+        fin_ultimo = s["cola_edificio"][-1]["fin"]
+        eventos = game.settle(s, fin_ultimo + 1)
+        self.assertEqual(len(eventos), 3)
+        self.assertEqual(s["edificios"]["mina_metal"], 5)
+        self.assertEqual(s["cola_edificio"], [])
+
+    def test_cancelar_quita_la_ultima_y_reembolsa_75(self):
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        game.accion_construir(s, "planta_solar", now=1001)
+        metal = s["recursos"]["metal"]
+        cristal = s["recursos"]["cristal"]
+        ok, msg = game.accion_cancelar(s, "edificio", now=1002)
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(s["cola_edificio"]), 1)
+        self.assertEqual(s["cola_edificio"][0]["id"], "mina_metal")
+        self.assertGreater(s["recursos"]["metal"], metal)
+        self.assertGreater(s["recursos"]["cristal"], cristal)
 
     def test_requisitos(self):
         s = game.nuevo_estado()
-        ok, msg = game.accion_construir(s, "sintr_deuterio", now=1000)
+        # el Astillero exige Fábrica de Robots Nv2 (inicial:0) → aún no
+        ok, msg = game.accion_construir(s, "astillero", now=1000)
         self.assertFalse(ok)
         self.assertIn("Requiere", msg)
-        s["edificios"]["mina_crystal"] = 2
-        ok, _ = game.accion_construir(s, "sintr_deuterio", now=1000)
+        s["edificios"]["fabrica_roboticas"] = 2
+        ok, _ = game.accion_construir(s, "astillero", now=1000)
         self.assertTrue(ok)
 
     def test_completar_tras_settle(self):
         s = game.nuevo_estado()
         game.accion_construir(s, "mina_metal", now=1000)
-        fin = s["cola_edificio"]["fin"]
+        fin = s["cola_edificio"][0]["fin"]
         eventos = game.settle(s, fin)
-        self.assertEqual(s["edificios"]["mina_metal"], 1)
-        self.assertIsNone(s["cola_edificio"])
+        self.assertEqual(s["edificios"]["mina_metal"], 3)
+        self.assertEqual(s["cola_edificio"], [])
         self.assertTrue(any("Edificio completado" in e for e in eventos))
 
     def test_cancelar_devuelve_75(self):
@@ -110,6 +188,74 @@ class TestConstruccion(unittest.TestCase):
         ok, _ = game.accion_cancelar(s, "edificio", now=1001)
         self.assertTrue(ok)
         self.assertAlmostEqual(s["recursos"]["metal"], antes - gastado * 0.25, delta=1)
+
+
+class TestMercado(unittest.TestCase):
+    def test_cambio_con_ratio_y_comision(self):
+        s = game.nuevo_estado()
+        metal0, cristal0 = s["recursos"]["metal"], s["recursos"]["cristal"]
+        ok, msg = game.accion_comerciar(s, "metal", "cristal", 100, now=1000)
+        self.assertTrue(ok, msg)
+        #100 metal →100×(2/3)×0.9 =60 cristal
+        self.assertEqual(s["recursos"]["metal"], metal0 - 100)
+        self.assertEqual(s["recursos"]["cristal"], cristal0 + 60)
+
+    def test_cambio_deuterio_por_metal(self):
+        s = game.nuevo_estado()
+        ok, _ = game.accion_comerciar(s, "deuterio", "metal", 10, now=1000)
+        self.assertTrue(ok)
+        #10 deuterio →10×(3/1)×0.9 =27 metal
+        self.assertEqual(s["recursos"]["metal"], 8000 + 27)
+        self.assertEqual(s["recursos"]["deuterio"], 2500 - 10)
+
+    def test_cambio_invalido_o_insuficiente(self):
+        s = game.nuevo_estado()
+        ok, msg = game.accion_comerciar(s, "metal", "metal", 100, now=1000)
+        self.assertFalse(ok)
+        ok, msg = game.accion_comerciar(s, "metal", "cristal", 5, now=1000)
+        self.assertFalse(ok)
+        self.assertIn("mínima", msg)
+        ok, msg = game.accion_comerciar(s, "cristal", "metal", 999999, now=1000)
+        self.assertFalse(ok)
+        self.assertIn("insuficientes", msg)
+
+
+class TestAcelerar(unittest.TestCase):
+    def test_acelera_termina_y_reencadena(self):
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        game.accion_construir(s, "planta_solar", now=1000)
+        fin0 = s["cola_edificio"][0]["fin"]
+        dur1 = s["cola_edificio"][1]["fin"] - s["cola_edificio"][1]["inicio"]
+        restante = fin0 - 1000
+        s["recursos"]["deuterio"] = 500.0
+        ok, msg = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertTrue(ok, msg)
+        coste = max(1, -(-restante * game.ACELERACION_DEUT_POR_S // 1))
+        self.assertEqual(s["recursos"]["deuterio"], 500 - int(coste))
+        # el primero termina ya y el segundo queda reencadenado
+        self.assertEqual(s["cola_edificio"][0]["fin"], 1000)
+        self.assertEqual(s["cola_edificio"][1]["inicio"], 1000)
+        self.assertEqual(s["cola_edificio"][1]["fin"], 1000 + dur1)
+        eventos = game.settle(s, 1000)
+        self.assertEqual(s["edificios"]["mina_metal"], 3)
+        self.assertEqual(len(s["cola_edificio"]), 1)
+        self.assertTrue(eventos)
+
+    def test_acelerar_sin_deuterio_falla(self):
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        s["recursos"]["deuterio"] = 0
+        ok, msg = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertFalse(ok)
+        self.assertIn("deuterio", msg.lower())
+
+    def test_acelerar_sin_cola_falla(self):
+        s = game.nuevo_estado()
+        ok, _ = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertFalse(ok)
+        ok, _ = game.accion_acelerar(s, "investigacion", now=1000)
+        self.assertFalse(ok)
 
 
 class TestInvestigacion(unittest.TestCase):
@@ -173,6 +319,165 @@ class TestNaves(unittest.TestCase):
         ok, msg = game.accion_nave(s, "carguero", 1, now=1000)
         self.assertFalse(ok)
         self.assertIn("insuficientes", msg)
+
+
+class TestNavesNuevasYMejoras(unittest.TestCase):
+    def test_naves_iniciales_mas_baratas(self):
+        """Los precios iniciales bajan para ser accesibles desde el minuto1."""
+        self.assertEqual(game.NAVES["carguero"]["coste"], {"metal": 700, "cristal": 500, "deuterio": 0})
+        self.assertEqual(game.NAVES["luchador_ligero"]["coste"]["metal"], 1200)
+        self.assertLessEqual(game.NAVES["explorador"]["coste"]["cristal"], 400)
+        self.assertEqual(game.NAVES["explorador"]["requisitos"].get("tecnologia_combustion"), 2)
+
+    def test_puerto_espacial_acelera_las_naves(self):
+        base = game.nuevo_estado()
+        base["edificios"]["astillero"] = 3
+        con = game.nuevo_estado()
+        con["edificios"]["astillero"] = 3
+        con["edificios"]["puerto_espacial"] = 3
+        d0 = game.tiempo_por_coste(game.NAVES["carguero"]["coste"], game.DIVISOR_TIEMPO_NAVE,
+                                   game.aceleracion_naves(base))
+        d1 = game.tiempo_por_coste(game.NAVES["carguero"]["coste"], game.DIVISOR_TIEMPO_NAVE,
+                                   game.aceleracion_naves(con))
+        self.assertLess(d1, d0)
+        self.assertEqual(game.aceleracion_naves(con), 6)
+
+    def test_laboratorio_avanzado_acelera_investigacion(self):
+        s = game.nuevo_estado()
+        s["edificios"]["centro_investigacion"] = 3
+        s["recursos"].update({"metal": 10000, "cristal": 10000, "deuterio": 10000})
+        ok, _ = game.accion_investigar(s, "tecnologia_combustion", now=1000)
+        self.assertTrue(ok)
+        dur0 = s["cola_investigacion"]["dur"]
+        s2 = game.nuevo_estado()
+        s2["edificios"]["centro_investigacion"] = 3
+        s2["edificios"]["laboratorio_avanzado"] = 4
+        s2["recursos"].update({"metal": 10000, "cristal": 10000, "deuterio": 10000})
+        ok, _ = game.accion_investigar(s2, "tecnologia_combustion", now=1000)
+        self.assertTrue(ok)
+        self.assertLess(s2["cola_investigacion"]["dur"], dur0)
+
+    def test_plasma_y_materiales(self):
+        s = game.nuevo_estado()
+        self.assertEqual(game.factor_tiempo_nave(s), 1.0)
+        self.assertEqual(game.factor_coste_nave(s), 1.0)
+        s["investigaciones"]["tecnologia_plasma"] = 3
+        s["investigaciones"]["tecnologia_materiales"] = 5
+        self.assertAlmostEqual(game.factor_tiempo_nave(s), 0.7)
+        self.assertAlmostEqual(game.factor_coste_nave(s), 0.6)
+        # coste real al construir: descuento aplicado
+        s["edificios"]["astillero"] = 5
+        s["investigaciones"]["tecnologia_combustion"] = 1
+        s["recursos"].update({"metal": 100000, "cristal": 100000, "deuterio": 100000})
+        ok, _ = game.accion_nave(s, "carguero", 1, now=1000)
+        self.assertTrue(ok)
+        self.assertEqual(s["recursos"]["metal"], 100000 - int(700 * 0.6))
+        self.assertEqual(s["recursos"]["cristal"], 100000 - int(500 * 0.6))
+
+    def test_crucero_requiere_puerto_espacial(self):
+        s = game.nuevo_estado()
+        s["edificios"]["astillero"] = 3
+        s["recursos"].update({"metal": 50000, "cristal": 50000, "deuterio": 50000})
+        ok, msg = game.accion_nave(s, "crucero", 1, now=1000)
+        self.assertFalse(ok)
+        self.assertIn("Puerto", msg)
+        s["edificios"]["puerto_espacial"] = 1
+        ok, msg = game.accion_nave(s, "crucero", 1, now=1000)
+        self.assertTrue(ok, msg)
+        self.assertEqual(s["recursos"]["metal"], 50000 - 3500)
+
+    def test_acorazado_requiere_blindaje_y_puerto(self):
+        s = game.nuevo_estado()
+        s["edificios"]["astillero"] = 5
+        s["edificios"]["puerto_espacial"] = 2
+        s["recursos"].update({"metal": 90000, "cristal": 90000, "deuterio": 90000})
+        ok, msg = game.accion_nave(s, "acorazado", 1, now=1000)
+        self.assertFalse(ok)   # falta tecnologia_blindaje Nv2
+        s["investigaciones"]["tecnologia_blindaje"] = 2
+        ok, msg = game.accion_nave(s, "acorazado", 1, now=1000)
+        self.assertTrue(ok, msg)
+
+    def test_expedicion_con_cruceros_y_acorazados(self):
+        s = game.nuevo_estado()
+        s["edificios"]["astillero"] = 5
+        s["edificios"]["puerto_espacial"] = 2
+        s["investigaciones"]["tecnologia_blindaje"] = 2
+        s["naves"].update({"crucero": 2, "acorazado": 1})
+        ok, msg = game.accion_expedicion(s, {"crucero": 2, "acorazado": 1}, now=1000)
+        self.assertTrue(ok, msg)
+        self.assertEqual(s["naves"]["crucero"], 0)
+        # vuelve: las supervivientes regresan (el acorazado reduce pérdidas)
+        game.settle(s, 1000 + game.EXPEDICION_BASE_S + 10)
+        self.assertGreaterEqual(s["naves"]["crucero"] + s["naves"]["acorazado"], 1)
+
+
+class TestContenidoGrande(unittest.TestCase):
+    def test_al_menos_20_naves_validas(self):
+        """Mínimo20 naves; todas con coste, requisitos e icono resoluble."""
+        self.assertGreaterEqual(len(game.NAVES), 20)
+        s = game.nuevo_estado()
+        for k, d in game.NAVES.items():
+            self.assertIn("coste", d, k)
+            self.assertIn("capacidad", d, k)
+            self.assertIn("icono", d, k)
+            self.assertTrue(d["requisitos"], k)
+        # con el imperio al máximo, TODOS los requisitos se cumplen
+        for eid in game.EDIFICIOS:
+            s["edificios"][eid] = 99
+        for tid in game.TECNOLOGIAS:
+            s["investigaciones"][tid] = 99
+        for k, d in game.NAVES.items():
+            ok, msg = game._cumple_requisitos(s, d["requisitos"])
+            self.assertTrue(ok, f"{k}: {msg}")
+
+    def test_produccion_inicial_multiplicada(self):
+        """Los recursos suben mucho más rápido que en el clásico (×6)."""
+        s = game.nuevo_estado()
+        s["edificios"]["mina_metal"] = 1
+        t = game.tasas_produccion(s)
+        self.assertGreater(t["metal"], 150)   # antes≈33/h, ahora ≈198/h
+
+    def test_taller_componentes_descuenta_naves(self):
+        s = game.nuevo_estado()
+        f0 = game.factor_coste_nave(s)
+        s["edificios"]["taller_componentes"] = 4
+        f1 = game.factor_coste_nave(s)
+        self.assertLess(f1, f0)
+        self.assertAlmostEqual(f1, 0.8)        # -5%×4 niveles
+
+    def test_ingenieria_acelera_edificios(self):
+        s = game.nuevo_estado()
+        s["edificios"]["mina_metal"] = 5
+        s["recursos"].update({"metal": 100000, "cristal": 100000, "deuterio": 10000})
+        game.accion_construir(s, "centro_investigacion", now=1000)
+        dur0 = s["cola_edificio"][0]["dur"]
+        s2 = game.nuevo_estado()
+        s2["edificios"]["mina_metal"] = 5
+        s2["investigaciones"]["tecnologia_ingenieria"] = 5
+        s2["recursos"].update({"metal": 100000, "cristal": 100000, "deuterio": 10000})
+        game.accion_construir(s2, "centro_investigacion", now=1000)
+        self.assertLess(s2["cola_edificio"][0]["dur"], dur0)
+
+    def test_navegacion_acelera_expediciones(self):
+        s = game.nuevo_estado()
+        s["naves"]["carguero"] = 1
+        game.accion_expedicion(s, {"carguero": 1}, now=1000)
+        dur0 = s["flotas"][0]["dur"]
+        s2 = game.nuevo_estado()
+        s2["naves"]["carguero"] = 1
+        s2["investigaciones"]["tecnologia_navegacion"] = 5
+        game.accion_expedicion(s2, {"carguero": 1}, now=1000)
+        self.assertLess(s2["flotas"][0]["dur"], dur0)
+
+    def test_observatorio_es_construible(self):
+        s = game.nuevo_estado()
+        s["edificios"]["centro_investigacion"] = 2
+        s["recursos"].update({"metal": 10000, "cristal": 10000, "deuterio": 10000})
+        ok, msg = game.accion_construir(s, "observatorio", now=1000)
+        self.assertTrue(ok, msg)
+        ok, msg = game.accion_construir(s, "taller_componentes", now=1000)
+        # taller requiere astillero3: aún no
+        self.assertFalse(ok)
 
 
 class TestExpediciones(unittest.TestCase):
@@ -250,6 +555,20 @@ class TestVistaUI(unittest.TestCase):
         txt = game.resumen_texto(s)
         self.assertIn("Lia", txt)
         self.assertIn("/restore", txt)
+
+
+    def test_settle_registra_avisos_de_completado(self):
+        """Los eventos de completado deben quedar como avisos (toast en el XDC)."""
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        fin = s["cola_edificio"][0]["fin"]
+        game.settle(s, fin)
+        avisos = s.get("avisos", [])
+        self.assertTrue(any("Edificio completado" in a for a in avisos), avisos)
+        # estado_para_ui los incluye y limpia la cola de avisos
+        payload = game.estado_para_ui(s, now=fin)
+        self.assertTrue(payload["avisos"])
+        self.assertEqual(s["avisos"], [])
 
 
 if __name__ == "__main__":

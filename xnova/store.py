@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS saludos (
     chat_id INTEGER PRIMARY KEY,
     ts      REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS actualizaciones (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    instclave INTEGER NOT NULL,
+    payload   TEXT NOT NULL,
+    creado    REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_actualizaciones_inst
+    ON actualizaciones(instclave, id);
 """
 
 
@@ -115,6 +123,14 @@ class Store:
             rows = self._conn.execute("SELECT chat_id FROM jugadores").fetchall()
         return [r["chat_id"] for r in rows]
 
+    def listar_jugadores(self) -> list[dict[str, Any]]:
+        """Todos los imperios (para el ranking /top)."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT chat_id, addr, nombre, estado FROM jugadores"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     # -- instancias XDC ----------------------------------------------------
 
     def vincular_instancia(self, msg_id: int, chat_id: int, serial: int = 0) -> None:
@@ -147,6 +163,38 @@ class Store:
             self._conn.execute(
                 "UPDATE instancias SET ultimo_serial = ? WHERE msg_id = ?",
                 (serial, msg_id),
+            )
+
+    # -- outbox de actualizaciones XDC -------------------------------------
+    #
+    # Las actualizaciones de estado se encolan en SQLite y se envían con
+    # reintentos (patrón del proyecto de referencia): si el envío falla
+    # (límite de la cuenta, red, etc.) la UI se actualiza igualmente en el
+    # siguiente flush en lugar de perder el estado.
+
+    def encolar_actualizacion(self, instclave: int, payload: str) -> None:
+        """Encola el estado más reciente de una instancia (reemplaza al anterior)."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "DELETE FROM actualizaciones WHERE instclave = ?", (instclave,)
+            )
+            self._conn.execute(
+                "INSERT INTO actualizaciones (instclave, payload, creado) "
+                "VALUES (?, ?, ?)",
+                (instclave, payload, time.time()),
+            )
+
+    def pendientes_actualizaciones(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM actualizaciones ORDER BY id LIMIT ?", (limit,)
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def marcar_actualizacion_enviada(self, update_id: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "DELETE FROM actualizaciones WHERE id = ?", (update_id,)
             )
 
     def close(self) -> None:

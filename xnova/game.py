@@ -108,6 +108,38 @@ EDIFICIOS: dict[str, dict[str, Any]] = {
         "requisitos": {"sintr_deuterio": 2},
         "max": 25,
     },
+    "puerto_espacial": {
+        "nombre": "Puerto Espacial",
+        "icono": "img/ed_puerto_espacial.png",
+        "desc": "Acelera la construcción de naves (como la Fábrica de Robots).",
+        "coste": {"metal": 800, "cristal": 600, "deuterio": 300},
+        "requisitos": {"astillero": 2},
+        "max": 20,
+    },
+    "laboratorio_avanzado": {
+        "nombre": "Laboratorio Avanzado",
+        "icono": "img/ed_lab_avanzado.png",
+        "desc": "Acelera las investigaciones del Centro de Investigación.",
+        "coste": {"metal": 1000, "cristal": 800, "deuterio": 400},
+        "requisitos": {"centro_investigacion": 3},
+        "max": 20,
+    },
+    "observatorio": {
+        "nombre": "Observatorio",
+        "icono": "img/ed_observatorio.png",
+        "desc": "+5% de botín en expediciones por nivel.",
+        "coste": {"metal": 600, "cristal": 400, "deuterio": 200},
+        "requisitos": {"centro_investigacion": 2},
+        "max": 20,
+    },
+    "taller_componentes": {
+        "nombre": "Taller de Componentes",
+        "icono": "img/ed_taller_componentes.png",
+        "desc": "-5% de coste de naves por nivel.",
+        "coste": {"metal": 900, "cristal": 700, "deuterio": 350},
+        "requisitos": {"astillero": 3},
+        "max": 20,
+    },
 }
 
 TECNOLOGIAS: dict[str, dict[str, Any]] = {
@@ -151,6 +183,38 @@ TECNOLOGIAS: dict[str, dict[str, Any]] = {
         "requisitos": {"centro_investigacion": 4},
         "max": 15,
     },
+    "tecnologia_plasma": {
+        "nombre": "Propulsión de Plasma",
+        "icono": "img/tc_plasma.png",
+        "desc": "-10% de tiempo de construcción de naves por nivel.",
+        "coste": {"metal": 600, "cristal": 900, "deuterio": 800},
+        "requisitos": {"centro_investigacion": 3, "tecnologia_impulso": 2},
+        "max": 15,
+    },
+    "tecnologia_materiales": {
+        "nombre": "Materiales Compuestos",
+        "icono": "img/tc_materiales.png",
+        "desc": "-8% de coste de naves por nivel.",
+        "coste": {"metal": 900, "cristal": 600, "deuterio": 500},
+        "requisitos": {"centro_investigacion": 3, "tecnologia_laser": 2},
+        "max": 15,
+    },
+    "tecnologia_navegacion": {
+        "nombre": "Navegación Avanzada",
+        "icono": "img/tc_navegacion.png",
+        "desc": "-6% de duración de expediciones por nivel.",
+        "coste": {"metal": 700, "cristal": 700, "deuterio": 900},
+        "requisitos": {"centro_investigacion": 3, "tecnologia_combustion": 2},
+        "max": 15,
+    },
+    "tecnologia_ingenieria": {
+        "nombre": "Ingeniería de Sistemas",
+        "icono": "img/tc_ingenieria.png",
+        "desc": "-8% de tiempo de construcción de edificios por nivel.",
+        "coste": {"metal": 800, "cristal": 1200, "deuterio": 600},
+        "requisitos": {"centro_investigacion": 4, "tecnologia_laser": 2},
+        "max": 15,
+    },
 }
 
 NAVES: dict[str, dict[str, Any]] = {
@@ -158,7 +222,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Carguero Pequeño",
         "icono": "img/nv_carguero.png",
         "desc": "Transporta 5.000 unidades de recursos.",
-        "coste": {"metal": 2000, "cristal": 2000, "deuterio": 0},
+        "coste": {"metal": 700, "cristal": 500, "deuterio": 0},
         "capacidad": 5000,
         "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
     },
@@ -166,7 +230,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Carguero Grande",
         "icono": "img/nv_carguero_grande.png",
         "desc": "Transporta 25.000 unidades de recursos.",
-        "coste": {"metal": 6000, "cristal": 6000, "deuterio": 0},
+        "coste": {"metal": 3000, "cristal": 2500, "deuterio": 0},
         "capacidad": 25000,
         "requisitos": {"astillero": 3, "tecnologia_impulso": 1},
     },
@@ -174,7 +238,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Luchador Ligero",
         "icono": "img/nv_luchador.png",
         "desc": "Nave de combate ligera para expediciones.",
-        "coste": {"metal": 3000, "cristal": 1000, "deuterio": 0},
+        "coste": {"metal": 1200, "cristal": 500, "deuterio": 0},
         "capacidad": 500,
         "requisitos": {"astillero": 2, "tecnologia_combustion": 1},
     },
@@ -182,14 +246,221 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Sonda de Exploración",
         "icono": "img/nv_explorador.png",
         "desc": "Rápida sonda: más botín en cada expedición.",
-        "coste": {"metal": 0, "cristal": 1000, "deuterio": 1000},
+        "coste": {"metal": 0, "cristal": 400, "deuterio": 400},
         "capacidad": 5000,
-        "requisitos": {"astillero": 1, "tecnologia_combustion": 3},
+        "requisitos": {"astillero": 1, "tecnologia_combustion": 2},
+    },
+    "crucero": {
+        "nombre": "Crucero",
+        "icono": "img/nv_crucero.png",
+        "desc": "Buque de escolta: +8% de botín por crucero en la expedición.",
+        "coste": {"metal": 3500, "cristal": 1500, "deuterio": 500},
+        "capacidad": 8000,
+        "requisitos": {"astillero": 3, "puerto_espacial": 1},
+        "botin": 0.08,
+    },
+    "acorazado": {
+        "nombre": "Acorazado",
+        "icono": "img/nv_acorazado.png",
+        "desc": "Blindaje móvil: -6% de pérdidas por acorazado en la flota.",
+        "coste": {"metal": 8000, "cristal": 4000, "deuterio": 2000},
+        "capacidad": 15000,
+        "requisitos": {"astillero": 5, "puerto_espacial": 2, "tecnologia_blindaje": 2},
+        "escudo": 0.06,
+    },
+    # ---------------- T1: arranque accesible ----------------
+    "dron": {
+        "nombre": "Dron Explorador",
+        "icono": "img/nv_dron.png",
+        "desc": "Barato y rápido: +5% de botín por dron en la expedición.",
+        "coste": {"metal": 150, "cristal": 250, "deuterio": 0},
+        "capacidad": 500,
+        "requisitos": {"astillero": 1},
+        "botin": 0.05,
+    },
+    "caza": {
+        "nombre": "Caza",
+        "icono": "img/nv_caza.png",
+        "desc": "Caza económica: -2% de pérdidas por unidad.",
+        "coste": {"metal": 600, "cristal": 400, "deuterio": 0},
+        "capacidad": 300,
+        "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
+        "escudo": 0.02,
+    },
+    "transportero_rapido": {
+        "nombre": "Transportero Rápido",
+        "icono": "img/nv_transportero_rapido.png",
+        "desc": "8.000 de capacidad por muy poco metal.",
+        "coste": {"metal": 250, "cristal": 300, "deuterio": 0},
+        "capacidad": 8000,
+        "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
+    },
+    # ---------------- T2 ----------------
+    "luchador_pesado": {
+        "nombre": "Luchador Pesado",
+        "icono": "img/nv_luchador_pesado.png",
+        "desc": "Blindaje ligero: -4% de pérdidas por unidad.",
+        "coste": {"metal": 2500, "cristal": 1200, "deuterio": 0},
+        "capacidad": 800,
+        "requisitos": {"astillero": 2, "tecnologia_combustion": 2},
+        "escudo": 0.04,
+    },
+    "remolcador": {
+        "nombre": "Remolcador",
+        "icono": "img/nv_remolcador.png",
+        "desc": "12.000 de capacidad para mover tu imperio.",
+        "coste": {"metal": 1500, "cristal": 1500, "deuterio": 0},
+        "capacidad": 12000,
+        "requisitos": {"astillero": 2, "tecnologia_impulso": 1},
+    },
+    "interceptor": {
+        "nombre": "Interceptor",
+        "icono": "img/nv_interceptor.png",
+        "desc": "Veloz: +3% de botín y -5% de pérdidas por unidad.",
+        "coste": {"metal": 1800, "cristal": 900, "deuterio": 300},
+        "capacidad": 600,
+        "requisitos": {"astillero": 3, "tecnologia_impulso": 1},
+        "botin": 0.03,
+        "escudo": 0.05,
+    },
+    "lanzadera": {
+        "nombre": "Lanzadera",
+        "icono": "img/nv_lanzadera.png",
+        "desc": "15.000 de capacidad a precio de transporte.",
+        "coste": {"metal": 1000, "cristal": 800, "deuterio": 200},
+        "capacidad": 15000,
+        "requisitos": {"astillero": 3, "tecnologia_impulso": 2},
+    },
+    # ---------------- T3: Puerto Espacial ----------------
+    "fragata": {
+        "nombre": "Fragata",
+        "icono": "img/nv_fragata.png",
+        "desc": "Escolta polivalente: -5% de pérdidas por unidad.",
+        "coste": {"metal": 2200, "cristal": 1400, "deuterio": 600},
+        "capacidad": 4000,
+        "requisitos": {"astillero": 3, "puerto_espacial": 1},
+        "escudo": 0.05,
+    },
+    "satelite_espejo": {
+        "nombre": "Satélite Espejo",
+        "icono": "img/nv_satelite_espejo.png",
+        "desc": "Refleja señales: +10% de botín por satélite.",
+        "coste": {"metal": 0, "cristal": 600, "deuterio": 300},
+        "capacidad": 1000,
+        "requisitos": {"astillero": 3, "puerto_espacial": 1, "tecnologia_energia": 1},
+        "botin": 0.10,
+    },
+    "explorador_profundo": {
+        "nombre": "Explorador Profundo",
+        "icono": "img/nv_explorador_profundo.png",
+        "desc": "Mapea el vacío: +12% de botín por unidad.",
+        "coste": {"metal": 800, "cristal": 1200, "deuterio": 1500},
+        "capacidad": 7000,
+        "requisitos": {"astillero": 3, "puerto_espacial": 1,
+                       "tecnologia_combustion": 4, "observatorio": 1},
+        "botin": 0.12,
+    },
+    "guardian": {
+        "nombre": "Guardián",
+        "icono": "img/nv_guardian.png",
+        "desc": "Escudo de flota: -7% de pérdidas por unidad.",
+        "coste": {"metal": 3000, "cristal": 2000, "deuterio": 1000},
+        "capacidad": 3000,
+        "requisitos": {"astillero": 3, "puerto_espacial": 1, "tecnologia_blindaje": 2},
+        "escudo": 0.07,
+    },
+    # ---------------- T4 ----------------
+    "bombardero": {
+        "nombre": "Bombardero",
+        "icono": "img/nv_bombardero.png",
+        "desc": "Saquea ciudades: +5% de botín por unidad.",
+        "coste": {"metal": 3800, "cristal": 2800, "deuterio": 800},
+        "capacidad": 5000,
+        "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_laser": 2},
+        "botin": 0.05,
+    },
+    "destructor": {
+        "nombre": "Destructor",
+        "icono": "img/nv_destructor.png",
+        "desc": "Escolta pesada: -6% de pérdidas por unidad.",
+        "coste": {"metal": 4500, "cristal": 2500, "deuterio": 1200},
+        "capacidad": 6000,
+        "requisitos": {"astillero": 4, "puerto_espacial": 2,
+                       "tecnologia_plasma": 1, "taller_componentes": 1},
+        "escudo": 0.06,
+    },
+    "carguero_blindado": {
+        "nombre": "Carguero Blindado",
+        "icono": "img/nv_carguero_blindado.png",
+        "desc": "30.000 de capacidad con -4% de pérdidas por unidad.",
+        "coste": {"metal": 4000, "cristal": 3500, "deuterio": 500},
+        "capacidad": 30000,
+        "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_blindaje": 1},
+        "escudo": 0.04,
+    },
+    "transportador_pesado": {
+        "nombre": "Transportador Pesado",
+        "icono": "img/nv_transportador_pesado.png",
+        "desc": "40.000 de capacidad: el camión del espacio.",
+        "coste": {"metal": 5000, "cristal": 3000, "deuterio": 0},
+        "capacidad": 40000,
+        "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_impulso": 2},
+    },
+    "portaaviones": {
+        "nombre": "Portaaviones",
+        "icono": "img/nv_portaaviones.png",
+        "desc": "Base de combate: -8% de pérdidas por unidad.",
+        "coste": {"metal": 7000, "cristal": 5000, "deuterio": 2000},
+        "capacidad": 12000,
+        "requisitos": {"astillero": 4, "puerto_espacial": 2, "tecnologia_blindaje": 1},
+        "escudo": 0.08,
+    },
+    # ---------------- T5: capitanes ----------------
+    "crucero_pesado": {
+        "nombre": "Crucero Pesado",
+        "icono": "img/nv_crucero_pesado.png",
+        "desc": "+6% de botín y -3% de pérdidas por unidad.",
+        "coste": {"metal": 9000, "cristal": 6000, "deuterio": 2500},
+        "capacidad": 18000,
+        "requisitos": {"astillero": 5, "puerto_espacial": 2, "tecnologia_plasma": 2},
+        "botin": 0.06,
+        "escudo": 0.03,
+    },
+    "titan": {
+        "nombre": "Titán",
+        "icono": "img/nv_titan.png",
+        "desc": "Coloso blindado: -10% de pérdidas por unidad.",
+        "coste": {"metal": 15000, "cristal": 9000, "deuterio": 5000},
+        "capacidad": 30000,
+        "requisitos": {"astillero": 6, "puerto_espacial": 3, "tecnologia_blindaje": 3},
+        "escudo": 0.10,
+    },
+    # ---------------- T6: finales ----------------
+    "leviatan": {
+        "nombre": "Leviatán",
+        "icono": "img/nv_leviatan.png",
+        "desc": "60.000 de capacidad: +4% de botín y -12% de pérdidas.",
+        "coste": {"metal": 25000, "cristal": 18000, "deuterio": 9000},
+        "capacidad": 60000,
+        "requisitos": {"astillero": 7, "puerto_espacial": 4,
+                       "tecnologia_plasma": 3, "tecnologia_materiales": 2},
+        "botin": 0.04,
+        "escudo": 0.12,
+    },
+    "estacion_guerra": {
+        "nombre": "Estación de Guerra",
+        "icono": "img/nv_estacion_guerra.png",
+        "desc": "80.000 de capacidad y -15% de pérdidas por unidad.",
+        "coste": {"metal": 30000, "cristal": 25000, "deuterio": 12000},
+        "capacidad": 80000,
+        "requisitos": {"astillero": 8, "puerto_espacial": 5, "tecnologia_blindaje": 4},
+        "escudo": 0.15,
     },
 }
 
 # Producción por hora con nivel L: k * L * 1.1**L  (clásico xNova/OGame).
-_PROD_K = {"metal": 30.0, "cristal": 20.0, "deuterio": 10.0, "solar": 20.0}
+# ×60 respecto al clásico: los recursos suben visiblemente cada segundo.
+_PROD_K = {"metal": 1800.0, "cristal": 1200.0, "deuterio": 600.0, "solar": 1200.0}
 # Consumo energético por nivel: k * L * 1.1**L.
 _CONSUMO_K = {"mina_metal": 10.0, "mina_crystal": 10.0, "sintr_deuterio": 20.0}
 _PRODUCION_EDIFICIO = {"metal": "mina_metal", "cristal": "mina_crystal", "deuterio": "sintr_deuterio"}
@@ -206,6 +477,13 @@ CREACION_RECURSOS = {"metal": 8000, "cristal": 5000, "deuterio": 2500}
 COLA_EDIFICIO = "edificio"
 COLA_INVESTIGACION = "investigacion"
 COLA_NAVES = "naves"
+MAX_COLA_EDIFICIO = 10         # trabajos de construcción en cola a la vez
+ENERGIA_FACTOR_MINIMO = 0.5    # sin energía la producción nunca baja del50%
+# Mercado: ratios de valor (1 deuterio =2 cristal =3 metal) y comisión10%.
+MERCADO_RATIOS = {"metal": 3, "cristal": 2, "deuterio": 1}
+MERCADO_COMISION = 0.10
+# Aceleración de colas: deuterio por segundo de trabajo que se salta.
+ACELERACION_DEUT_POR_S = 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +507,32 @@ def tiempo_por_coste(coste: dict[str, int], divisor: float, aceleracion: float) 
     """Duración en segundos de un trabajo (la F. de robots/astillero acelera)."""
     total = sum(coste.values())
     return max(5, int(round(total / (divisor * (1 + 0.25 * aceleracion)))))
+
+
+def aceleracion_naves(state: dict[str, Any]) -> float:
+    """Astillero + Puerto Espacial: cada nivel acelera las naves un25%."""
+    ed = state["edificios"]
+    return ed.get("astillero", 0) + ed.get("puerto_espacial", 0)
+
+
+def factor_tiempo_nave(state: dict[str, Any]) -> float:
+    """Propulsión de Plasma: -10% de tiempo de naves por nivel (mínimo30%)."""
+    inv = state["investigaciones"]
+    return max(0.3, 1 - 0.10 * inv.get("tecnologia_plasma", 0))
+
+
+def factor_coste_nave(state: dict[str, Any]) -> float:
+    """Materiales Compuestos -8%/nivel y Taller de Componentes -5%/nivel."""
+    inv = state["investigaciones"]
+    ed = state["edificios"]
+    base = max(0.5, 1 - 0.08 * inv.get("tecnologia_materiales", 0))
+    taller = 1 - 0.05 * ed.get("taller_componentes", 0)
+    return max(0.35, base * taller)
+
+
+def factor_tiempo_edificio(state: dict[str, Any]) -> float:
+    """Ingeniería de Sistemas: -8% de tiempo de edificios por nivel."""
+    return max(0.3, 1 - 0.08 * state["investigaciones"].get("tecnologia_ingenieria", 0))
 
 
 def capacidad(recurso: str, almacen_level: int) -> int:
@@ -256,10 +560,18 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         "creado": now,
         "tick": now,
         "recursos": dict(CREACION_RECURSOS),
-        "edificios": {k: 0 for k in EDIFICIOS},
+        # Imperio inicial con producción real desde el minuto0:
+        # minas Nv2 + sintetizador Nv2 + planta solar Nv1.
+        "edificios": {
+            **{k: 0 for k in EDIFICIOS},
+            "planta_solar": 1,
+            "mina_metal": 2,
+            "mina_crystal": 2,
+            "sintr_deuterio": 2,
+        },
         "investigaciones": {k: 0 for k in TECNOLOGIAS},
         "naves": {k: 0 for k in NAVES},
-        "cola_edificio": None,
+        "cola_edificio": [],
         "cola_investigacion": None,
         "cola_naves": [],
         "flotas": [],
@@ -292,13 +604,23 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
         _devengar_produccion(state, dt)
         state["tick"] = now
 
-    # Cola de edificios
+    # Cola de edificios (lista en cadena, hasta MAX_COLA_EDIFICIO).
+    # Los estados antiguos guardaban un dict suelto: se normaliza aquí.
     cola = state.get("cola_edificio")
-    if cola and now >= cola["fin"]:
-        eid = cola["id"]
-        state["edificios"][eid] = cola["nivel"]
-        eventos.append(f"Edificio completado: {EDIFICIOS[eid]['nombre']} nivel {cola['nivel']}")
-        state["cola_edificio"] = None
+    if isinstance(cola, dict):
+        cola = [cola]
+        state["cola_edificio"] = cola
+    cola = cola or []
+    while cola and now >= cola[0]["fin"]:
+        item = cola.pop(0)
+        eid = item["id"]
+        state["edificios"][eid] = max(
+            state["edificios"].get(eid, 0), int(item["nivel"])
+        )
+        eventos.append(
+            f"Edificio completado: {EDIFICIOS[eid]['nombre']} nivel {item['nivel']}"
+        )
+    state["cola_edificio"] = cola
 
     # Cola de investigación
     cola = state.get("cola_investigacion")
@@ -329,6 +651,12 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
         _resolver_expedicion(state, fl, now, eventos)
     if llegadas:
         state["flotas"] = [f for f in flotas if now < f["fin"]]
+
+    # Los eventos de completado se propagan como avisos: la mini-app los
+    # muestra como toast en el próximo estado («Edificio completado…»).
+    # Sin esto, el jugador nunca veía qué terminaba de construirse.
+    for ev in eventos:
+        avisar(state, ev)
 
     return eventos
 
@@ -364,7 +692,13 @@ def energia_actual(state: dict[str, Any]) -> dict[str, float]:
         1 + 0.08 * inv.get("tecnologia_energia", 0)
     )
     consumo = sum(_produccion_base(ed.get(k, 0), v) for k, v in _CONSUMO_K.items())
-    factor = 1.0 if consumo <= 0 else min(1.0, solar / consumo)
+    # Piso de50%: aunque falte energía el imperio siempre produce algo
+    # (antes el factor era0 y «no aumentaban los recursos» tras mejorar minas).
+    factor = (
+        1.0
+        if consumo <= 0
+        else max(ENERGIA_FACTOR_MINIMO, min(1.0, solar / consumo))
+    )
     return {"producida": round(solar, 1), "usada": round(consumo, 1), "factor": factor}
 
 
@@ -383,8 +717,18 @@ def tasas_produccion(state: dict[str, Any]) -> dict[str, float]:
 # Requisitos y validación
 # ---------------------------------------------------------------------------
 
-def _cumple_requisitos(state: dict[str, Any], req: dict[str, int]) -> tuple[bool, str]:
-    ed, inv = state["edificios"], state["investigaciones"]
+def _cumple_requisitos(
+    state: dict[str, Any],
+    req: dict[str, int],
+    ed_efectivo: dict[str, int] | None = None,
+) -> tuple[bool, str]:
+    """Comprueba requisitos. ``ed_efectivo`` incluye los niveles ya en cola.
+
+    Así, si encolaste Mina Nv1, puedes encolar la Fábrica que la requiere
+    Nv2: los trabajos en cola cuentan como nivel efectivo.
+    """
+    ed = ed_efectivo if ed_efectivo is not None else state["edificios"]
+    inv = state["investigaciones"]
     for k, v in req.items():
         if k in TECNOLOGIAS:
             nivel = inv.get(k, 0)
@@ -395,6 +739,18 @@ def _cumple_requisitos(state: dict[str, Any], req: dict[str, int]) -> tuple[bool
         if nivel < v:
             return False, f"Requiere {nombre} nivel {v}"
     return True, ""
+
+
+def _edificios_efectivos(state: dict[str, Any]) -> dict[str, int]:
+    """Niveles actuales + trabajos en cola de construcción."""
+    efectivos = dict(state["edificios"])
+    cola = state.get("cola_edificio") or []
+    if isinstance(cola, dict):
+        cola = [cola]
+    for item in cola:
+        eid = item["id"]
+        efectivos[eid] = efectivos.get(eid, 0) + 1
+    return efectivos
 
 
 def _puede_pagar(state: dict[str, Any], coste: dict[str, int]) -> tuple[bool, str]:
@@ -427,32 +783,52 @@ def accion_construir(
     settle(state, now)
     if edificio_id not in EDIFICIOS:
         return False, "Edificio desconocido"
-    if state.get("cola_edificio"):
-        return False, "Ya hay un edificio en construcción"
-    nivel = state["edificios"].get(edificio_id, 0)
+    cola = state.get("cola_edificio") or []
+    if len(cola) >= MAX_COLA_EDIFICIO:
+        return False, f"Cola de construcción llena ({MAX_COLA_EDIFICIO} máximo)"
+    # Nivel efectivo = actual + lo ya encolado (misma cadena de trabajos).
+    efectivos = _edificios_efectivos(state)
+    nivel = efectivos.get(edificio_id, 0)
     definicion = EDIFICIOS[edificio_id]
     if nivel >= definicion["max"]:
         return False, "Nivel máximo alcanzado"
-    ok, msg = _cumple_requisitos(state, definicion["requisitos"])
+    ok, msg = _cumple_requisitos(state, definicion["requisitos"], ed_efectivo=efectivos)
     if not ok:
         return False, msg
     coste = coste_edificio(edificio_id, nivel)
     ok, msg = _puede_pagar(state, coste)
     if not ok:
         return False, msg
-    dur = tiempo_por_coste(
-        coste, DIVISOR_TIEMPO_EDIFICIO, state["edificios"].get("fabrica_roboticas", 0)
+    dur = max(
+        5,
+        int(
+            round(
+                tiempo_por_coste(
+                    coste, DIVISOR_TIEMPO_EDIFICIO, efectivos.get("fabrica_roboticas", 0)
+                )
+                * factor_tiempo_edificio(state)
+            )
+        ),
     )
     _pagar(state, coste)
-    state["cola_edificio"] = {
-        "id": edificio_id,
-        "nivel": nivel + 1,
-        "inicio": now,
-        "fin": now + dur,
-        "dur": dur,
-        "coste": coste,
-    }
-    return True, f"Construyendo {definicion['nombre']} nivel {nivel + 1}"
+    # Cadena: cada trabajo empieza cuando termina el anterior.
+    inicio = cola[-1]["fin"] if cola else now
+    cola.append(
+        {
+            "id": edificio_id,
+            "nivel": nivel + 1,
+            "inicio": inicio,
+            "fin": inicio + dur,
+            "dur": dur,
+            "coste": coste,
+        }
+    )
+    state["cola_edificio"] = cola
+    return (
+        True,
+        f"Construyendo {definicion['nombre']} nivel {nivel + 1}"
+        + (f" · cola {len(cola)}/{MAX_COLA_EDIFICIO}" if len(cola) > 1 else ""),
+    )
 
 
 def accion_investigar(
@@ -475,7 +851,8 @@ def accion_investigar(
     ok, msg = _puede_pagar(state, coste)
     if not ok:
         return False, msg
-    lab = state["edificios"].get("centro_investigacion", 0)
+    ed = state["edificios"]
+    lab = ed.get("centro_investigacion", 0) + ed.get("laboratorio_avanzado", 0)
     dur = tiempo_por_coste(coste, DIVISOR_TIEMPO_EDIFICIO, lab)
     _pagar(state, coste)
     state["cola_investigacion"] = {
@@ -506,12 +883,19 @@ def accion_nave(
     ok, msg = _cumple_requisitos(state, definicion["requisitos"])
     if not ok:
         return False, msg
-    coste = {k: v * cantidad for k, v in definicion["coste"].items()}
+    f_coste = factor_coste_nave(state)
+    coste = {
+        k: int(math.ceil(v * cantidad * f_coste))
+        for k, v in definicion["coste"].items()
+    }
     ok, msg = _puede_pagar(state, coste)
     if not ok:
         return False, msg
-    aceleracion = state["edificios"].get("astillero", 0)
-    dur_unit = tiempo_por_coste(definicion["coste"], DIVISOR_TIEMPO_NAVE, aceleracion)
+    aceleracion = aceleracion_naves(state)
+    dur_unit = tiempo_por_coste(
+        definicion["coste"], DIVISOR_TIEMPO_NAVE, aceleracion
+    )
+    dur_unit = max(1, int(round(dur_unit * factor_tiempo_nave(state))))
     _pagar(state, coste)
     queue = state.setdefault("cola_naves", [])
     if queue:
@@ -543,6 +927,83 @@ def _programar_siguiente_nave(state: dict[str, Any], queue: list, now: int) -> N
     item["dur"] = item["fin"] - item["inicio"]
 
 
+def accion_comerciar(
+    state: dict[str, Any],
+    origen: str,
+    destino: str,
+    cantidad: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Intercambio de recursos en el mercado (ratio de valor −10% comisión)."""
+    now = _now() if now is None else now
+    settle(state, now)
+    if origen not in RECURSOS or destino not in RECURSOS or origen == destino:
+        return False, "Intercambio no válido (elige dos recursos distintos)"
+    try:
+        cantidad = int(cantidad)
+    except (TypeError, ValueError):
+        return False, "Cantidad no válida"
+    if cantidad < 10:
+        return False, "Cantidad mínima:10 unidades"
+    if cantidad > 1_000_000:
+        return False, "Cantidad máxima:1.000.000 unidades"
+    if state["recursos"].get(origen, 0) < cantidad:
+        faltan = cantidad - state["recursos"].get(origen, 0)
+        return False, f"Recursos insuficientes: faltan {int(faltan)} de {origen}"
+    bruto = cantidad * MERCADO_RATIOS[destino] / MERCADO_RATIOS[origen]
+    recibido = int(math.floor(bruto * (1 - MERCADO_COMISION)))
+    if recibido < 1:
+        return False, "El cambio es demasiado pequeño"
+    nivel_almacen = state["edificios"].get(f"almacen_{destino}", 0)
+    cap = capacidad(destino, nivel_almacen)
+    cabe = cap - state["recursos"].get(destino, 0)
+    if cabe <= 0:
+        return False, f"El almacén de {destino} está lleno: amplíalo antes de cambiar"
+    recibido = min(recibido, int(cabe))
+    state["recursos"][origen] -= cantidad
+    state["recursos"][destino] = state["recursos"].get(destino, 0) + recibido
+    return (
+        True,
+        f"Cambiado {cantidad} {origen} → {recibido} {destino} (comisión10%)",
+    )
+
+
+def accion_acelerar(
+    state: dict[str, Any], cola: str, now: int | None = None
+) -> tuple[bool, str]:
+    """Paga deuterio para terminar YA la construcción/investigación activa."""
+    now = _now() if now is None else now
+    settle(state, now)
+    if cola == COLA_EDIFICIO:
+        queue = state.get("cola_edificio") or []
+        if isinstance(queue, dict):  # migración de estados antiguos
+            queue = [queue]
+            state["cola_edificio"] = queue
+        if not queue:
+            return False, "No hay ninguna construcción en curso"
+        item = queue[0]
+    elif cola == COLA_INVESTIGACION:
+        queue = None
+        item = state.get("cola_investigacion")
+        if not item:
+            return False, "No hay ninguna investigación en curso"
+    else:
+        return False, "Cola no acelerable"
+    restante = int(item["fin"]) - now
+    if restante <= 0:
+        return False, "Ya está a punto de terminar"
+    coste = max(1, int(math.ceil(restante * ACELERACION_DEUT_POR_S)))
+    if state["recursos"].get("deuterio", 0) < coste:
+        return False, f"Faltan deuterio: necesitas {coste} 💧 (ahorras {restante}s)"
+    state["recursos"]["deuterio"] -= coste
+    item["fin"] = now
+    if queue:  # reencadena los siguientes tras adelantar el primero
+        for sig in queue[1:]:
+            sig["inicio"] = max(now, int(sig["inicio"]) - restante)
+            sig["fin"] = int(sig["fin"]) - restante
+    return True, f"¡Acelerado! Termina ya (−{restante}s por {coste}💧)"
+
+
 def accion_expedicion(
     state: dict[str, Any],
     naves: dict[str, int],
@@ -572,7 +1033,11 @@ def accion_expedicion(
         return False, "Selecciona al menos una nave"
 
     inv = state["investigaciones"]
-    dur = EXPEDICION_BASE_S * (1 - 0.08 * inv.get("tecnologia_combustion", 0))
+    dur = (
+        EXPEDICION_BASE_S
+        * (1 - 0.08 * inv.get("tecnologia_combustion", 0))
+        * (1 - 0.06 * inv.get("tecnologia_navegacion", 0))
+    )
     dur = int(max(EXPEDICION_MIN_S, dur))
 
     for k, c in seleccion.items():
@@ -603,9 +1068,27 @@ def _resolver_expedicion(
     # Capacidad de carga de la flota (las sondas amplían el botín)
     exploradores = int(fl["naves"].get("explorador", 0))
     bonus_sonda = min(3.0, 1 + 0.25 * exploradores) if exploradores else 1.0
+    # Bonus de botín por nave (campo «botin») y escudo de flota (campo «escudo»)
+    bonus_nav = 1.0
+    escudo_flota = 0.0
+    for k, c in fl["naves"].items():
+        dn = NAVES.get(k)
+        if not dn:
+            continue
+        bonus_nav += dn.get("botin", 0.0) * c
+        escudo_flota += dn.get("escudo", 0.0) * c
+    bonus_nav = min(2.5, bonus_nav)
+    bonus_observatorio = 1 + 0.05 * state["edificios"].get("observatorio", 0)
     capacidad_total = sum(NAVES[k]["capacidad"] * c for k, c in fl["naves"].items())
     bonus_impulso = 1 + 0.10 * inv.get("tecnologia_impulso", 0)
-    botin_bruto = capacidad_total * rng.uniform(0.05, 0.35) * bonus_impulso * bonus_sonda
+    botin_bruto = (
+        capacidad_total
+        * rng.uniform(0.05, 0.35)
+        * bonus_impulso
+        * bonus_sonda
+        * bonus_nav
+        * bonus_observatorio
+    )
     botin_bruto = min(botin_bruto, capacidad_total)
 
     reparto: dict[str, float] = {}
@@ -616,8 +1099,11 @@ def _resolver_expedicion(
         restante -= parte
     reparto["deuterio"] = max(0.0, restante)
 
-    # Pérdidas de naves (el blindaje las reduce)
-    perdida_prob = min(0.5, 0.15 * (1 - 0.10 * inv.get("tecnologia_blindaje", 0)))
+    # Pérdidas de naves (el blindaje las reduce; nunca por debajo de0)
+    perdida_prob = max(
+        0.0, min(0.5, 0.15 * (1 - 0.05 * inv.get("tecnologia_blindaje", 0)))
+    )
+    perdida_prob *= max(0.3, 1 - escudo_flota)
     perdidas: dict[str, int] = {}
     for k, c in fl["naves"].items():
         perdidas[k] = sum(1 for _ in range(c) if rng.random() < perdida_prob)
@@ -663,12 +1149,17 @@ def accion_cancelar(
     now = _now() if now is None else now
     settle(state, now)
     if cola == COLA_EDIFICIO:
-        c = state.get("cola_edificio")
-        if not c:
+        queue = state.get("cola_edificio") or []
+        if isinstance(queue, dict):
+            queue = [queue]
+        if not queue:
             return False, "No hay edificios en construcción"
-        _devolver(state, c.get("coste", {}), 0.75)
-        state["cola_edificio"] = None
-        return True, "Construcción cancelada (75% de reembolso)"
+        # Se cancela el ÚLTIMO pedido (la cadena de arriba no se toca).
+        item = queue.pop()
+        _devolver(state, item.get("coste", {}), 0.75)
+        state["cola_edificio"] = queue
+        nombre = EDIFICIOS[item["id"]]["nombre"]
+        return True, f"{nombre} nivel {item['nivel']} cancelado (75% de reembolso)"
     if cola == COLA_INVESTIGACION:
         c = state.get("cola_investigacion")
         if not c:
@@ -708,30 +1199,43 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
     rec = state["recursos"]
     energia = energia_actual(state)
     tasas = tasas_produccion(state)
+    # Niveles ya encolados: el «siguiente» mostrado es el que tocaría
+    # comprar ahora (coste y requisitos reales de la próxima cola).
+    cola_ui = state.get("cola_edificio") or []
+    if isinstance(cola_ui, dict):
+        cola_ui = [cola_ui]
+    encolados: dict[str, int] = {}
+    for it in cola_ui:
+        encolados[it["id"]] = encolados.get(it["id"], 0) + 1
+    efectivos = _edificios_efectivos(state)
 
-    def _siguiente(coste_fn, definicion, nivel, aceleracion):
+    def _siguiente(coste_fn, definicion, nivel, aceleracion, factor=1.0):
         if nivel >= definicion["max"]:
             return None
         c = coste_fn(nivel)
+        t = tiempo_por_coste(c, DIVISOR_TIEMPO_EDIFICIO, aceleracion)
         return {
             "coste": c,
-            "tiempo": tiempo_por_coste(c, DIVISOR_TIEMPO_EDIFICIO, aceleracion),
+            "tiempo": max(5, int(round(t * factor))),
             "nivel": nivel + 1,
         }
 
     def defs_edificio(eid: str) -> dict[str, Any]:
         d = EDIFICIOS[eid]
         nivel = ed.get(eid, 0)
+        eff = efectivos.get(eid, nivel)
         return {
             "id": eid,
             "nombre": d["nombre"],
             "icono": d["icono"],
             "desc": d["desc"],
             "nivel": nivel,
+            "encolados": encolados.get(eid, 0),
             "max": d["max"],
             "requisitos": d["requisitos"],
             "siguiente": _siguiente(
-                lambda n: coste_edificio(eid, n), d, nivel, ed.get("fabrica_roboticas", 0)
+                lambda n: coste_edificio(eid, n), d, eff, efectivos.get("fabrica_roboticas", 0),
+                factor=factor_tiempo_edificio(state),
             ),
         }
 
@@ -747,22 +1251,38 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
             "max": d["max"],
             "requisitos": d["requisitos"],
             "siguiente": _siguiente(
-                lambda n: coste_tecnologia(tid, n), d, nivel, ed.get("centro_investigacion", 0)
+                lambda n: coste_tecnologia(tid, n),
+                d,
+                nivel,
+                ed.get("centro_investigacion", 0) + ed.get("laboratorio_avanzado", 0),
             ),
         }
 
     def defs_nave(nid: str) -> dict[str, Any]:
         d = NAVES[nid]
+        f_coste = factor_coste_nave(state)
         return {
             "id": nid,
             "nombre": d["nombre"],
             "icono": d["icono"],
             "desc": d["desc"],
-            "coste": d["coste"],
+            "coste": {
+                k: int(math.ceil(v * f_coste)) for k, v in d["coste"].items()
+            },
             "capacidad": d["capacidad"],
             "requisitos": d["requisitos"],
-            "tiempo_unit": tiempo_por_coste(
-                d["coste"], DIVISOR_TIEMPO_NAVE, ed.get("astillero", 0)
+            "tiempo_unit": max(
+                1,
+                int(
+                    round(
+                        tiempo_por_coste(
+                            d["coste"],
+                            DIVISOR_TIEMPO_NAVE,
+                            aceleracion_naves(state),
+                        )
+                        * factor_tiempo_nave(state)
+                    )
+                ),
             ),
             "disponible": state["naves"].get(nid, 0),
         }
@@ -792,7 +1312,8 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
             "energia": energia,
         },
         "edificios": [defs_edificio(k) for k in EDIFICIOS],
-        "cola_edificio": state.get("cola_edificio"),
+        "cola_edificio": cola_ui,
+        "max_cola_edificio": MAX_COLA_EDIFICIO,
         "investigaciones": [defs_tech(k) for k in TECNOLOGIAS],
         "cola_investigacion": state.get("cola_investigacion"),
         "naves": [defs_nave(k) for k in NAVES],
@@ -821,11 +1342,15 @@ def resumen_texto(state: dict[str, Any], now: int | None = None) -> str:
         f"⚡ Energía: {int(en['producida'])} / {int(en['usada'])} "
         f"(eficiencia {int(en['factor'] * 100)}%)",
     ]
-    if state.get("cola_edificio"):
-        c = state["cola_edificio"]
+    cola = state.get("cola_edificio") or []
+    if isinstance(cola, dict):
+        cola = [cola]
+    if cola:
+        c = cola[0]
+        extra = f" (+{len(cola) - 1} más en cola)" if len(cola) > 1 else ""
         lineas.append(
             f"🏗 En construcción: {EDIFICIOS[c['id']]['nombre']} nivel {c['nivel']} "
-            f"(faltan {max(0, c['fin'] - now)}s)"
+            f"(faltan {max(0, c['fin'] - now)}s){extra}"
         )
     if state.get("cola_investigacion"):
         c = state["cola_investigacion"]

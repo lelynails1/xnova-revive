@@ -7,7 +7,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt && touch .deps-ok
 
 COPY . .
 
@@ -16,4 +16,5 @@ ENV XNOVA_HOME=/data
 RUN mkdir -p /data
 
 EXPOSE 8080
-CMD ["python", "bot.py", "serve"]
+# Mismo arranque que en paneles web (start.sh detecta .deps-ok y no reinstala)
+CMD ["bash", "start.sh"]
