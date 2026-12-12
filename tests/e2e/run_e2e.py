@@ -551,6 +551,17 @@ def main() -> int:
             f"metal_amigo={estado_a.get('recursos', {}).get('metal') if estado_a else None}",
         )
 
+        p1 = (estado or {}).get("planeta") or {}
+        p2 = (estado_a or {}).get("planeta") or {}
+        check(
+            "Cada jugador recibe un planeta con coordenadas distintas",
+            bool(p1)
+            and bool(p2)
+            and (p1.get("galaxy"), p1.get("system"), p1.get("slot"))
+            != (p2.get("galaxy"), p2.get("system"), p2.get("slot")),
+            f"planeta1={p1} planeta2={p2}",
+        )
+
     except Exception as exc:  # noqa: BLE001
         import traceback
 

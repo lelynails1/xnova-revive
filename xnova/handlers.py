@@ -10,6 +10,7 @@ id``) para que dos cuentas atendidas por el mismo proceso nunca colisionen.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -63,13 +64,137 @@ class GameBot:
             return addr, nombre
         return "", "Comandante"
 
+    # ------------------------------------------------------------------
+    # Planetas con coordenadas + galaxia + misiones de combate
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _parsear_estado(crudo: Any) -> dict[str, Any]:
+        if isinstance(crudo, str):
+            try:
+                return json.loads(crudo)
+            except (TypeError, ValueError):
+                return {}
+        return crudo if isinstance(crudo, dict) else {}
+
+    def _coords_usadas(self) -> set[tuple[int, int, int]]:
+        usadas: set[tuple[int, int, int]] = set()
+        for j in self.store.listar_jugadores():
+            pl = self._parsear_estado(j.get("estado")).get("planeta")
+            if isinstance(pl, dict):
+                try:
+                    usadas.add(
+                        (
+                            int(pl.get("galaxy", 1)),
+                            int(pl.get("system", 1)),
+                            int(pl.get("slot", 1)),
+                        )
+                    )
+                except (TypeError, ValueError):
+                    continue
+        return usadas
+
+    def _asignar_planeta(self, nombre: str) -> dict[str, int]:
+        """Coordenadas únicas para un imperio nuevo (hash del nombre + sonda)."""
+        semilla = int(hashlib.md5(str(nombre).encode("utf-8")).hexdigest()[:8], 16)
+        g, s_, k = game.coordenada_libre(self._coords_usadas(), semilla)
+        return {"galaxy": g, "system": s_, "slot": k}
+
+    def _asegurar_planeta(self, estado: dict[str, Any]) -> None:
+        """Imperios antiguos sin coordenadas reciben un planeta en el primer tick."""
+        if isinstance(estado.get("planeta"), dict):
+            return
+        estado["planeta"] = self._asignar_planeta(estado.get("nombre", "Comandante"))
+
+    def _jugador_por_coords(
+        self, texto: Any
+    ) -> tuple[int | None, dict[str, Any] | None]:
+        """(clave de juego, estado) del imperio cuyas coordenadas coinciden."""
+        coords = game.parsear_coords(texto)
+        if coords is None:
+            return None, None
+        for j in self.store.listar_jugadores():
+            est = self._parsear_estado(j.get("estado"))
+            if game.planeta_de(est) == coords:
+                return int(j["chat_id"]), est
+        return None, None
+
+    def _galaxia(self) -> list[dict[str, Any]]:
+        """Lista de planetas conocidos para la vista Galaxia del XDC."""
+        out: list[dict[str, Any]] = []
+        for j in self.store.listar_jugadores():
+            est = self._parsear_estado(j.get("estado"))
+            g, s_, k = game.planeta_de(est)
+            out.append(
+                {
+                    "galaxy": g,
+                    "system": s_,
+                    "slot": k,
+                    "nombre": est.get("nombre") or j.get("nombre") or "Comandante",
+                    "puntos": game.puntos(est),
+                }
+            )
+        out.sort(key=lambda pl: (pl["galaxy"], pl["system"], pl["slot"]))
+        return out
+
+    def _resolver_misiones(self, kc: int, estado: dict[str, Any]) -> None:
+        """Liquida ataques/espionajes que ya llegaron (necesitan la BD).
+
+        El ataque se resuelve contra el estado del DEFENSOR en la base de
+        datos; ambos bandos reciben un aviso (el del defensor se empuja con
+        su propio tick).
+        """
+        ahora = int(time.time())
+        pendientes = [
+            f
+            for f in estado.get("flotas") or []
+            if ahora >= int(f.get("fin") or 0)
+            and f.get("mision") in ("ataque", "espionaje")
+        ]
+        if not pendientes:
+            return
+        resueltos: set[int] = set()
+        for f in pendientes:
+            coords = f.get("objetivo")
+            texto_coords = ":".join(str(x) for x in coords) if coords else ""
+            kc_def, defensor = self._jugador_por_coords(texto_coords)
+            if defensor is None:
+                for k, c in (f.get("naves") or {}).items():
+                    estado["naves"][k] = estado["naves"].get(k, 0) + int(c)
+                game.avisar(
+                    estado,
+                    f"Misión #{f.get('id')} cancelada: el planeta "
+                    f"[{texto_coords}] ya no existe.",
+                )
+                resueltos.add(int(f.get("id") or 0))
+                continue
+            if kc_def == kc:
+                continue  # (autoataque bloqueado al lanzar) — se reintenta
+            if f.get("mision") == "ataque":
+                t_ata, t_def = game.resolver_ataque(estado, defensor, f, ahora)
+                game.avisar(estado, t_ata)
+                game.avisar(defensor, t_def)
+            else:
+                game.avisar(
+                    estado, game.resolver_espionaje(estado, defensor, f, ahora)
+                )
+            self.store.guardar_estado(kc_def, defensor)
+            resueltos.add(int(f.get("id") or 0))
+        if resueltos:
+            estado["flotas"] = [
+                f for f in estado.get("flotas") or []
+                if int(f.get("id") or 0) not in resueltos
+            ]
+
     def _push_estado(self, accid: int, msg_id: int, state: dict[str, Any]) -> None:
         """Encola el estado para el XDC e intenta enviarlo al momento.
 
         El envío real va por el outbox (`flush_actualizaciones`): si falla,
         se reintenta en el siguiente tick en lugar de perder la actualización.
         """
-        payload = game.estado_para_ui(state)
+        payload = game.estado_para_ui(
+            state, planeta=state.get("planeta"), planetas=self._galaxia()
+        )
         resumen = (
             f"⛏{int(payload['recursos']['metal'])} "
             f"💎{int(payload['recursos']['cristal'])} "
@@ -176,8 +301,10 @@ class GameBot:
             if not jugador:
                 continue
             estado = jugador["estado"]
+            self._asegurar_planeta(estado)
             avisos_antes = len(estado.get("avisos") or [])
             game.settle(estado)
+            self._resolver_misiones(kc, estado)
             nuevos = len(estado.get("avisos") or []) > avisos_antes
             instancia = self.store.get_ultima_instancia(kc)
             activo = bool(
@@ -289,6 +416,7 @@ class GameBot:
 
         if not jugador:
             estado = game.nuevo_estado(nombre)
+            estado["planeta"] = self._asignar_planeta(nombre)
             self.store.crear_jugador(k, addr, nombre, estado)
         else:
             estado = jugador["estado"]
@@ -467,7 +595,9 @@ class GameBot:
         # el estado ya liquidado (producción devengada y cola completada).
         # Si no, cada evento recargaría una instantánea vieja y el juego
         # parecería "congelado" (bug: el progreso no se guardaba nunca).
+        self._asegurar_planeta(estado)
         game.settle(estado)
+        self._resolver_misiones(kc, estado)
         max_serial = ultimo
         respuesta = False
         for u in updates:
@@ -513,6 +643,22 @@ class GameBot:
             )
         if accion == "expedicion":
             return game.accion_expedicion(estado, payload.get("naves") or {})
+        if accion == "atacar":
+            coords = str(payload.get("objetivo") or "")
+            kc_def, _ = self._jugador_por_coords(coords)
+            if kc_def is None:
+                return False, "No existe ningún planeta en esas coordenadas"
+            return game.accion_atacar(
+                estado, coords, payload.get("naves") or {}
+            )
+        if accion == "espionar":
+            coords = str(payload.get("objetivo") or "")
+            kc_def, _ = self._jugador_por_coords(coords)
+            if kc_def is None:
+                return False, "No existe ningún planeta en esas coordenadas"
+            return game.accion_espionar(
+                estado, coords, payload.get("naves") or {}
+            )
         if accion == "cancelar":
             return game.accion_cancelar(estado, str(payload.get("cola", "")))
         if accion == "comerciar":
