@@ -123,6 +123,14 @@ class Store:
             rows = self._conn.execute("SELECT chat_id FROM jugadores").fetchall()
         return [r["chat_id"] for r in rows]
 
+    def listar_jugadores(self) -> list[dict[str, Any]]:
+        """Todos los imperios (para el ranking /top)."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT chat_id, addr, nombre, estado FROM jugadores"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     # -- instancias XDC ----------------------------------------------------
 
     def vincular_instancia(self, msg_id: int, chat_id: int, serial: int = 0) -> None:

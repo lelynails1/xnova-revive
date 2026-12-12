@@ -70,6 +70,7 @@ comandos y segundo jugador) — verificado sin tocar arcanechat.me.
    - [ ] el contenedor **no se ha reiniciado solo** (histórico de deploys).
 3. En el chat con el bot:
    - [ ] `/ping` → 🏓 al momento;
+   - [ ] `/top` → ranking con tu imperio marcado «← tú»;
    - [ ] `/status` → los recursos han **crecido** (la producción devenga
      tiempo real aunque nadie juegue);
    - [ ] una cola iniciada ayer **terminó sola**;

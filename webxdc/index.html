@@ -114,6 +114,28 @@
   .rename{display:flex;gap:6px;margin-top:2px}
   .rename input{flex:1;background:#0d1326;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 9px;font:inherit;font-size:13px}
   .footnote{font-size:10.5px;color:#5b668f;text-align:center;margin-top:14px}
+
+/* vista de lista (toggle ☰/▦) */
+.vbtn{margin:8px 0;padding:5px 12px}
+.lrow{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);
+  border-radius:10px;padding:8px 10px;margin:6px 0}
+.lrow img{width:26px;height:26px;flex:0 0 auto}
+.lrow .ltxt{flex:1;min-width:0}
+.lrow .ltxt b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .ltxt span{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .btn{flex:0 0 auto;padding:7px 12px;font-size:12px}
+/* mercado */
+.market{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:8px}
+.mrow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.mrow span{width:58px;font-size:12px;color:var(--dim)}
+.mrow input,.mrow select{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);
+  color:var(--fg);border-radius:8px;padding:7px 8px;font-size:13px}
+.mrow input{flex:0 0 96px}
+.market .btn{width:100%;margin-top:6px;padding:10px}
+/* cola optimista + acelerar */
+.qopt{opacity:.85;border-style:dashed}
+.x.warn{background:#7c5b00;color:#ffd66b;font-weight:800}
+.x.warn:active{transform:scale(.95)}
 </style>
 </head>
 <body>
@@ -142,6 +164,7 @@
   <button data-tab="investigacion"><img src="img/tc_energia.png" alt="">Ciencia</button>
   <button data-tab="naves"><img src="img/nv_carguero.png" alt="">Astillero</button>
   <button data-tab="flota"><img src="img/nv_explorador.png" alt="">Flota</button>
+  <button data-tab="mercado"><img src="img/rec_cristal.png" alt="">Mercado</button>
   <button data-tab="ayuda"><img src="img/tc_blindaje.png" alt="">Ayuda</button>
 </nav>
 
@@ -159,6 +182,9 @@ var lastAsk = 0;           // ms de la última petición de estado
 var pendiente = false;     // hay una acción en vuelo
 var cantidades = {};       // cantidades seleccionadas por nave (UI)
 var flotaSel = {};         // naves seleccionadas para la expedición (UI)
+var vista = localStorage.getItem("xnova_vista") || "cuadros"; // cuadros | lista
+var optimistas = [];       // trabajos "en vuelo": se muestran YA al clicar
+try { optimistas = JSON.parse(localStorage.getItem("xnova_optimistas") || "[]") || []; } catch (e) {}
 
 /* ---------------- utilidades ---------------- */
 function $(id){ return document.getElementById(id); }
@@ -315,33 +341,53 @@ function colaEdificios(){
 function colaHTML(){
   var h = "";
   var ce = colaEdificios();
-  if (ce.length) {
-    var maxC = S.max_cola_edificio || 6;
-    h += '<div class="qhead">🏗 Cola de construcción ' + ce.length + "/" + maxC + "</div>";
-    ce.forEach(function(item, i){
+  var nowTs = Date.now();
+  var maxC = S.max_cola_edificio || 10;
+  /* --- optimistas: el clic pinta la cola YA, sin esperar el primer estado --- */
+  var realIds = ce.map(function(it){ return it.id + ":" + (it.nivel || 0); });
+  var optEd = (ce.length < maxC) ? optimistas.filter(function(o){
+    return o.tipo === "edificio" && nowTs - o.ts < 6000 &&
+      realIds.indexOf(o.id + ":" + o.nivel) === -1;
+  }) : [];
+  var ci = S.cola_investigacion;
+  var optInv = (!ci && optimistas.filter(function(o){
+    return o.tipo === "investigacion" && nowTs - o.ts < 6000;
+  })[0]) || null;
+  var ceAll = ce.concat(optEd);
+  if (ceAll.length) {
+    h += '<div class="qhead">🏗 Cola de construcción ' + ceAll.length + "/" + maxC + "</div>";
+    ceAll.forEach(function(item, i){
+      var real = i < ce.length;
       var ed = S.edificios.filter(function(e){ return e.id === item.id; })[0];
       var activo = i === 0;
-      var ultimo = i === ce.length - 1;
-      h += '<div class="queue"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
-        '<div class="q-txt"><b>' + (activo ? "Construyendo: " : "En cola: ") +
-        esc(ed?ed.nombre:item.id) + " Nv " + item.nivel + "</b>" +
-        "<span>" + (activo ? "Trabajo en curso…" : "Empieza al terminar el anterior") +
+      var ultimo = i === ceAll.length - 1;
+      var acel = (activo && real && item.fin > ahora())
+        ? '<button class="x warn" data-act="acelerar" data-cola="edificio" title="Terminar YA pagando deuterio (0,5💧 por segundo que ahorres)">⚡</button>'
+        : "";
+      h += '<div class="queue' + (real ? "" : " qopt") + '"><img src="' + (ed?ed.icono:"img/ed_mina_metal.png") + '" alt="">' +
+        '<div class="q-txt"><b>' + (real ? (activo ? "Construyendo: " : "En cola: ") : "En cola: ") +
+        esc(ed?ed.nombre:item.id) + " Nv " + item.nivel + (real ? "" : " ⏳") + "</b>" +
+        "<span>" + (real ? (activo ? "Trabajo en curso…" : "Empieza al terminar el anterior") : "Añadiendo… viajando al servidor") +
         "</span>" + barraProg(item) + "</div>" +
-        '<span class="cd" data-fin="' + item.fin + '">…</span>' +
-        (ultimo
+        '<span class="cd" data-fin="' + item.fin + '">…</span>' + acel +
+        (ultimo && real
           ? '<button class="x" data-act="cancelar" data-cola="edificio" title="Cancelar el último de la cola (75% reembolso)">✕</button>'
           : "") +
         "</div>";
     });
   }
-  var ci = S.cola_investigacion;
-  if (ci) {
-    var tc = S.investigaciones.filter(function(e){ return e.id === ci.id; })[0];
-    h += '<div class="queue"><img src="' + (tc?tc.icono:"img/tc_energia.png") + '" alt="">' +
-      '<div class="q-txt"><b>Investigando: ' + esc(tc?tc.nombre:ci.id) + " Nv " + ci.nivel + "</b>" +
-      "<span>Trabajo en el laboratorio…</span>" + barraProg(ci) + "</div>" +
-      '<span class="cd" data-fin="' + ci.fin + '">…</span>' +
-      '<button class="x" data-act="cancelar" data-cola="investigacion" title="Cancelar (75% reembolso)">✕</button></div>';
+  if (ci || optInv) {
+    var it2 = ci || optInv;
+    var tc = S.investigaciones.filter(function(e){ return e.id === it2.id; })[0];
+    var acelI = (ci && ci.fin > ahora())
+      ? '<button class="x warn" data-act="acelerar" data-cola="investigacion" title="Terminar YA pagando deuterio (0,5💧 por segundo)">⚡</button>'
+      : "";
+    h += '<div class="queue' + (ci ? "" : " qopt") + '"><img src="' + (tc?tc.icono:"img/tc_energia.png") + '" alt="">' +
+      '<div class="q-txt"><b>' + (ci ? "Investigando: " : "En cola: ") + esc(tc?tc.nombre:it2.id) + " Nv " + it2.nivel + "</b>" +
+      "<span>" + (ci ? "Trabajo en el laboratorio…" : "Añadiendo… viajando al servidor") + "</span>" + barraProg(it2) + "</div>" +
+      '<span class="cd" data-fin="' + it2.fin + '">…</span>' + acelI +
+      (ci ? '<button class="x" data-act="cancelar" data-cola="investigacion" title="Cancelar (75% reembolso)">✕</button>' : "") +
+      "</div>";
   }
   var cn = S.cola_naves || [];
   if (cn.length) {
@@ -356,10 +402,21 @@ function colaHTML(){
   return h;
 }
 
+/* UI optimista: pinta el trabajo en cola en el MISMO clic que lo envía.
+   Se confirma solo al llegar el estado real (o caduca a los6s). */
+function marcaOptimista(tipo, id, nivel, dur){
+  dur = dur || 10;
+  optimistas.push({tipo: tipo, id: id, nivel: nivel, dur: dur,
+    inicio: S.t, fin: S.t + dur, ts: Date.now()});
+  if (optimistas.length > 8) optimistas.shift();
+  try { localStorage.setItem("xnova_optimistas", JSON.stringify(optimistas)); } catch (e) {}
+  render();
+}
+
 function cardEdificio(e){
   var sig = e.siguiente;
   var enCola = colaEdificios().length;
-  var maxC = S.max_cola_edificio || 6;
+  var maxC = S.max_cola_edificio || 10;
   var lleno = enCola >= maxC;
   var btn = !sig ? '<button class="btn" disabled>Máximo</button>'
     : lleno ? '<button class="btn" disabled>Cola llena (' + enCola + "/" + maxC + ')</button>'
@@ -387,10 +444,12 @@ function produccionEdificio(e){
 }
 
 function renderEdificios(){
-  return colaHTML() +
-    '<div class="banner-info"><h3>🏗 Edificios de tu planeta</h3>' +
-    "<p>Mejora minas, energía y estructuras. Encola hasta6 edificios; la Fábrica de Robots acelera todo.</p></div>" +
-    '<div class="grid">' + S.edificios.map(cardEdificio).join("") + "</div>";
+  var maxC = S.max_cola_edificio || 10;
+  return '<div class="banner-info"><h3>🏗 Edificios de tu planeta</h3>' +
+    "<p>Mejora minas, energía y estructuras. Encola hasta " + maxC +
+    " edificios; la Fábrica de Robots acelera todo.</p></div>" +
+    colaHTML() + btnVista() +
+    cuerpoLista(S.edificios, filaEdificio, cardEdificio);
 }
 
 function cardTecnologia(e){
@@ -411,11 +470,11 @@ function cardTecnologia(e){
 }
 function renderInvestigacion(){
   var lab = S.edificios.filter(function(e){ return e.id === "centro_investigacion"; })[0];
-  return colaHTML() +
-    '<div class="banner-info"><h3>🔬 Centro de Investigación</h3>' +
+  return '<div class="banner-info"><h3>🔬 Centro de Investigación</h3>' +
     "<p>Nivel actual del laboratorio: <b>" + (lab ? lab.nivel : 0) + "</b>. " +
     "Sin laboratorio (Nv 1) no puedes investigar nada.</p></div>" +
-    '<div class="grid">' + S.investigaciones.map(cardTecnologia).join("") + "</div>";
+    colaHTML() + btnVista() +
+    cuerpoLista(S.investigaciones, filaTec, cardTecnologia);
 }
 
 function renderNaves(){
@@ -481,6 +540,75 @@ function renderFlota(){
   return h;
 }
 
+function renderMercado(){
+  var r = S.recursos;
+  var opciones = function(sel){
+    var nombres = {metal:"⛏ Metal", cristal:"💎 Cristal", deuterio:"🧪 Deuterio"};
+    return ["metal", "cristal", "deuterio"].map(function(k){
+      return '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" +
+        nombres[k] + " (" + fmtN(r[k] || 0) + ")</option>";
+    }).join("");
+  };
+  return '<div class="banner-info"><h3>💰 Mercado de recursos</h3>' +
+    "<p>Intercambia con una <b>comisión del10%</b>. Valor relativo: " +
+    "<b>3🜚 =2💎 =1🧪</b> (p. ej.100⛏ →60💎).</p></div>" +
+    '<div class="market">' +
+    '<div class="mrow"><span>Pagas</span>' +
+    '<input type="number" id="mk_cant" min="10" max="1000000" value="100">' +
+    '<select id="mk_de">' + opciones("metal") + "</select></div>" +
+    '<div class="mrow"><span>Recibes</span><select id="mk_a">' +
+    opciones("cristal") + "</select></div>" +
+    '<button class="btn" data-act="comerciar">🔄 Cambiar ahora</button>' +
+    '<p class="footnote">El resultado (y la comisión) llega como aviso al instante.</p>' +
+    "</div>";
+}
+
+function btnVista(){
+  return '<button class="mini vbtn" data-act="vista" title="Alternar vista">' +
+    (vista === "cuadros" ? "☰ Lista" : "▦ Cuadros") + "</button>";
+}
+function alternaVista(){
+  vista = vista === "cuadros" ? "lista" : "cuadros";
+  try { localStorage.setItem("xnova_vista", vista); } catch (e) { /* modo privado */ }
+  render();
+}
+function cuerpoLista(items, filaFn, cardFn){
+  return vista === "lista"
+    ? items.map(filaFn).join("")
+    : '<div class="grid">' + items.map(cardFn).join("") + "</div>";
+}
+
+function filaEdificio(e){
+  var sig = e.siguiente;
+  var enCola = colaEdificios().length;
+  var maxC = S.max_cola_edificio || 10;
+  var btn = !sig ? '<button class="btn" disabled>Max</button>'
+    : enCola >= maxC ? '<button class="btn" disabled>Llena</button>'
+    : '<button class="btn" data-act="construir" data-id="' + e.id + '">Construir</button>';
+  var coste = sig ? "⛏" + fmtN(sig.coste.metal || 0) + " 💎" + fmtN(sig.coste.cristal || 0) +
+    " 🧪" + fmtN(sig.coste.deuterio || 0) + " · " + fmtT(sig.tiempo) : "nivel máximo";
+  var sub = "Nv " + e.nivel + "/" + e.max +
+    (e.encolados ? " (+" + e.encolados + " en cola)" : "") + " · " + coste;
+  return '<div class="lrow"><img src="' + e.icono + '" alt="">' +
+    '<div class="ltxt"><b>' + esc(e.nombre) + "</b><span>" + sub + "</span></div>" +
+    btn + "</div>";
+}
+
+function filaTec(e){
+  var sig = e.siguiente;
+  var ocupado = !!S.cola_investigacion;
+  var btn = !sig ? '<button class="btn" disabled>Max</button>'
+    : ocupado ? '<button class="btn" disabled>Ocupado</button>'
+    : '<button class="btn" data-act="investigar" data-id="' + e.id + '">Investigar</button>';
+  var coste = sig ? "⛏" + fmtN(sig.coste.metal || 0) + " 💎" + fmtN(sig.coste.cristal || 0) +
+    " 🧪" + fmtN(sig.coste.deuterio || 0) + " · " + fmtT(sig.tiempo) : "máximo";
+  var req = Object.keys(e.requisitos || {}).length && !cumple(e.requisitos)
+    ? " · " + reqTxt(e.requisitos) : "";
+  return '<div class="lrow"><img src="' + e.icono + '" alt="">' +
+    '<div class="ltxt"><b>' + esc(e.nombre) + "</b><span>Nv " + e.nivel + "/" + e.max +
+    " · " + coste + req + "</span></div>" + btn + "</div>";
+}
+
 function renderAyuda(){
   return '<div class="help">' +
     '<div class="banner-info"><h3>👽 ¿Cómo se juega?</h3>' +
@@ -524,7 +652,8 @@ function render(){
     tab === "edificios" ? renderEdificios() :
     tab === "investigacion" ? renderInvestigacion() :
     tab === "naves" ? renderNaves() :
-    tab === "flota" ? renderFlota() : renderAyuda();
+    tab === "flota" ? renderFlota() :
+    tab === "mercado" ? renderMercado() : renderAyuda();
   $("content").innerHTML = html;
   tick();
 }
@@ -579,8 +708,35 @@ document.addEventListener("click", function(ev){
   }
   var act = el.getAttribute("data-act");
   var id = el.getAttribute("data-id");
-  if (act === "construir") accion({accion:"construir", edificio_id:id}, 1000, el);
-  else if (act === "investigar") accion({accion:"investigar", tech_id:id}, 1000, el);
+  if (act === "vista") { alternaVista(); return; }
+  if (act === "comerciar") {
+    var mkDe = document.getElementById("mk_de");
+    var mkA = document.getElementById("mk_a");
+    var mkC = document.getElementById("mk_cant");
+    if (mkDe && mkA && mkC) {
+      if (mkDe.value === mkA.value) { toast("Elige dos recursos distintos", "err"); return; }
+      accion({accion:"comerciar", origen:mkDe.value, destino:mkA.value,
+        cantidad:parseInt(mkC.value, 10) || 0}, 1000, el);
+    }
+    return;
+  }
+  if (act === "acelerar") {
+    accion({accion:"acelerar", cola:el.getAttribute("data-cola") || "edificio"}, 800, el);
+    return;
+  }
+  if (act === "construir") {
+    var edO = (S.edificios || []).filter(function(x){ return x.id === id; })[0];
+    if (accion({accion:"construir", edificio_id:id}, 1000, el) && edO && edO.siguiente)
+      marcaOptimista("edificio", id, (edO.nivel || 0) + 1, edO.siguiente.tiempo);
+    return;
+  }
+  if (act === "investigar") {
+    var tcO = (S.investigaciones || []).filter(function(x){ return x.id === id; })[0];
+    if (accion({accion:"investigar", tech_id:id}, 1000, el) && tcO && tcO.siguiente)
+      marcaOptimista("investigacion", id, (tcO.nivel || 0) + 1, tcO.siguiente.tiempo);
+    return;
+  }
+  if (false) {}
   else if (act === "nave") {
     var input = $("q_" + id);
     var cant = Math.max(1, Math.min(500, parseInt(input && input.value, 10) || 1));

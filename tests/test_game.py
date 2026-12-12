@@ -107,13 +107,13 @@ class TestConstruccion(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("insuficientes", msg)
 
-    def test_cola_de_construccion_hasta_6(self):
-        """La cola admite6 trabajos simultáneos; el séptimo se rechaza."""
+    def test_cola_de_construccion_hasta_10(self):
+        """La cola admite10 trabajos simultáneos; el undécimo se rechaza."""
         s = game.nuevo_estado()
-        for _ in range(6):
+        for _ in range(10):
             ok, msg = game.accion_construir(s, "mina_metal", now=1000)
             self.assertTrue(ok, msg)
-        self.assertEqual(len(s["cola_edificio"]), 6)
+        self.assertEqual(len(s["cola_edificio"]), 10)
         ok, msg = game.accion_construir(s, "mina_crystal", now=1000)
         self.assertFalse(ok)
         self.assertIn("llena", msg.lower())
@@ -180,6 +180,74 @@ class TestConstruccion(unittest.TestCase):
         ok, _ = game.accion_cancelar(s, "edificio", now=1001)
         self.assertTrue(ok)
         self.assertAlmostEqual(s["recursos"]["metal"], antes - gastado * 0.25, delta=1)
+
+
+class TestMercado(unittest.TestCase):
+    def test_cambio_con_ratio_y_comision(self):
+        s = game.nuevo_estado()
+        metal0, cristal0 = s["recursos"]["metal"], s["recursos"]["cristal"]
+        ok, msg = game.accion_comerciar(s, "metal", "cristal", 100, now=1000)
+        self.assertTrue(ok, msg)
+        #100 metal →100×(2/3)×0.9 =60 cristal
+        self.assertEqual(s["recursos"]["metal"], metal0 - 100)
+        self.assertEqual(s["recursos"]["cristal"], cristal0 + 60)
+
+    def test_cambio_deuterio_por_metal(self):
+        s = game.nuevo_estado()
+        ok, _ = game.accion_comerciar(s, "deuterio", "metal", 10, now=1000)
+        self.assertTrue(ok)
+        #10 deuterio →10×(3/1)×0.9 =27 metal
+        self.assertEqual(s["recursos"]["metal"], 8000 + 27)
+        self.assertEqual(s["recursos"]["deuterio"], 2500 - 10)
+
+    def test_cambio_invalido_o_insuficiente(self):
+        s = game.nuevo_estado()
+        ok, msg = game.accion_comerciar(s, "metal", "metal", 100, now=1000)
+        self.assertFalse(ok)
+        ok, msg = game.accion_comerciar(s, "metal", "cristal", 5, now=1000)
+        self.assertFalse(ok)
+        self.assertIn("mínima", msg)
+        ok, msg = game.accion_comerciar(s, "cristal", "metal", 999999, now=1000)
+        self.assertFalse(ok)
+        self.assertIn("insuficientes", msg)
+
+
+class TestAcelerar(unittest.TestCase):
+    def test_acelera_termina_y_reencadena(self):
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        game.accion_construir(s, "planta_solar", now=1000)
+        fin0 = s["cola_edificio"][0]["fin"]
+        dur1 = s["cola_edificio"][1]["fin"] - s["cola_edificio"][1]["inicio"]
+        restante = fin0 - 1000
+        s["recursos"]["deuterio"] = 500.0
+        ok, msg = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertTrue(ok, msg)
+        coste = max(1, -(-restante * game.ACELERACION_DEUT_POR_S // 1))
+        self.assertEqual(s["recursos"]["deuterio"], 500 - int(coste))
+        # el primero termina ya y el segundo queda reencadenado
+        self.assertEqual(s["cola_edificio"][0]["fin"], 1000)
+        self.assertEqual(s["cola_edificio"][1]["inicio"], 1000)
+        self.assertEqual(s["cola_edificio"][1]["fin"], 1000 + dur1)
+        eventos = game.settle(s, 1000)
+        self.assertEqual(s["edificios"]["mina_metal"], 1)
+        self.assertEqual(len(s["cola_edificio"]), 1)
+        self.assertTrue(eventos)
+
+    def test_acelerar_sin_deuterio_falla(self):
+        s = game.nuevo_estado()
+        game.accion_construir(s, "mina_metal", now=1000)
+        s["recursos"]["deuterio"] = 0
+        ok, msg = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertFalse(ok)
+        self.assertIn("deuterio", msg.lower())
+
+    def test_acelerar_sin_cola_falla(self):
+        s = game.nuevo_estado()
+        ok, _ = game.accion_acelerar(s, "edificio", now=1000)
+        self.assertFalse(ok)
+        ok, _ = game.accion_acelerar(s, "investigacion", now=1000)
+        self.assertFalse(ok)
 
 
 class TestInvestigacion(unittest.TestCase):

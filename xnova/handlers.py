@@ -392,6 +392,33 @@ class GameBot:
             MessageData(text="🏓 ¡Pong! El bot funciona correctamente."),
         )
 
+    def cmd_top(self, accid: int, msg: Any) -> None:
+        """Ranking de imperios por puntos (/top · /ranking)."""
+        mio = self._clave(accid, self._chat_id(msg))
+        filas: list[tuple[int, str, bool]] = []
+        for j in self.store.listar_jugadores():
+            try:
+                estado = j["estado"]
+                if isinstance(estado, str):
+                    estado = json.loads(estado)
+                puntos = game.puntos(estado)
+            except Exception:  # noqa: BLE001
+                continue
+            nombre = j.get("nombre") or "Comandante"
+            filas.append((puntos, nombre, int(j["chat_id"]) == mio))
+        filas.sort(key=lambda f: (-f[0], f[1].lower()))
+        if not filas:
+            texto = "🏆 Aún no hay imperios en el ranking."
+        else:
+            lineas = ["🏆 Ranking de imperios (por puntos):"]
+            for i, (puntos, nombre, soy_yo) in enumerate(filas[:10], 1):
+                marca = " ← tú" if soy_yo else ""
+                lineas.append(f"{i}. {nombre} — ⭐ {puntos}{marca}")
+            if len(filas) > 10:
+                lineas.append(f"(+{len(filas) - 10} imperios más)")
+            texto = "\n".join(lineas)
+        self.rpc.send_msg(accid, self._chat_id(msg), MessageData(text=texto))
+
     # ------------------------------------------------------------------
     # Acciones que llegan desde el XDC
     # ------------------------------------------------------------------
@@ -457,7 +484,9 @@ class GameBot:
                 ok,
                 texto,
             )
-            if not ok:
+            # Aviso como toast también en éxitos (el XDC lo pinta al instante);
+            # pedir_estado es sincronización pura: no debe generar toasts.
+            if not ok or payload.get("accion") != "pedir_estado":
                 game.avisar(estado, texto)
             respuesta = True
 
@@ -486,6 +515,15 @@ class GameBot:
             return game.accion_expedicion(estado, payload.get("naves") or {})
         if accion == "cancelar":
             return game.accion_cancelar(estado, str(payload.get("cola", "")))
+        if accion == "comerciar":
+            return game.accion_comerciar(
+                estado,
+                str(payload.get("origen", "")),
+                str(payload.get("destino", "")),
+                payload.get("cantidad", 0),
+            )
+        if accion == "acelerar":
+            return game.accion_acelerar(estado, str(payload.get("cola", "")))
         if accion == "pedir_estado":
             return True, "Estado actualizado"
         if accion == "renombrar":

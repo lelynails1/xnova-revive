@@ -36,12 +36,14 @@
 
 | Área | Contenido |
 |---|---|
-| 🏗 Edificios | 10 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes) con niveles, costes exponenciales y colas |
+| 🏗 Edificios | 10 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
 | 🔬 Ciencia | 5 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje) |
 | 🚀 Astillero | 4 tipos de naves con construcción en serie |
 | 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa |
 | ⚡ Economía | Producción por tiempo real, límites de almacén y eficiencia energética |
-| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping` |
+| 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
+| ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
+| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking) |
 
 ## 📖 Guías (todo desde el navegador, sin CLI)
 
@@ -92,7 +94,7 @@ python -m unittest discover -s tests   # 60 pruebas unitarias
 python tests/e2e/run_e2e.py            # E2E real:15 comprobaciones
 ```
 
-**60 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
+**89 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
 flotas), persistencia, flujo completo del bot con RPC simulado (bienvenida →
 `/start` → acciones del XDC → `/restore`, sin reprocesos tras reinicio,
 **progreso liquidado y persistido con el tiempo**), y formato del `.xdc`

@@ -418,6 +418,13 @@ def cmd_ping(bot, accid, event) -> None:
     GAME.cmd_ping(accid, event.msg)  # type: ignore[union-attr]
 
 
+@cli.on(events.NewMessage(command="/top"))
+@cli.on(events.NewMessage(command="/ranking"))
+@_requiere_juego
+def cmd_top(bot, accid, event) -> None:
+    GAME.cmd_top(accid, event.msg)  # type: ignore[union-attr]
+
+
 @cli.on(events.NewMessage(is_info=False))
 @_requiere_juego
 def on_texto(bot, accid, event) -> None:

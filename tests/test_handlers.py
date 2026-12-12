@@ -452,6 +452,27 @@ class TestConversacionCompleta(Base):
         )
 
 
+class TestRanking(Base):
+    def test_top_ordena_por_puntos_y_marca_al_jugador(self):
+        # primer imperio: el nuestro (empieza con planta solar =1 punto)
+        msg = SimpleNamespace(
+            chat_id=self.chat, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        # segundo imperio con más puntos
+        estado = game.nuevo_estado("Zoe")
+        estado["edificios"]["mina_metal"] = 7
+        self.store.crear_jugador(self.k(99), "zoe@xnova.test", "Zoe", estado)
+        self.bot.cmd_top(1, msg)
+        textos = self.rpc.textos(self.chat)
+        top = [t for t in textos if "Ranking" in t][-1]
+        self.assertIn("1. Zoe", top)
+        self.assertIn("← tú", top)
+        lineas = top.splitlines()
+        self.assertLess(lineas.index([l for l in lineas if "Zoe" in l][0]),
+                        lineas.index([l for l in lineas if "tú" in l][0]))
+
+
 class TestTickerYOutbox(Base):
     """Progresión empujada por el servidor (ticker + outbox con reintentos)."""
 

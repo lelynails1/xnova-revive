@@ -379,6 +379,73 @@ def main() -> int:
         check("Segunda construcción (Mina de Cristal) completa",
               nivel_de(estado, "mina_crystal") == 1)
 
+        # ---------- mecánicas nuevas: ⚡acelerar, cancelar, mercado ----------
+        print("4b/5 Mecánicas: acelerar, cancelar, mercado…", flush=True)
+        # ⚡acelerar: paga deuterio y termina YA la construcción activa
+        enviar_accion(rpc, acc_j, xdc_id,
+                      {"accion": "construir", "edificio_id": "mina_metal"})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: (p.get("cola_edificio") or [{}])[0].get("id") == "mina_metal",
+            timeout=20,
+        )
+        de0 = (estado or {}).get("recursos", {}).get("deuterio")
+        enviar_accion(rpc, acc_j, xdc_id, {"accion": "acelerar", "cola": "edificio"})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: nivel_de(p, "mina_metal") == 2, timeout=15,
+        )
+        de1 = (estado or {}).get("recursos", {}).get("deuterio")
+        check("⚡acelerar termina la construcción al instante",
+              nivel_de(estado, "mina_metal") == 2,
+              f"mina_metal={nivel_de(estado, 'mina_metal')}")
+        check("⚡acelerar cobra deuterio (0,5💧/segundo)",
+              de0 is not None and de1 is not None and de1 < de0,
+              f"deuterio {de0} → {de1}")
+
+        # cancelar el último de la cola (75% de reembolso)
+        enviar_accion(rpc, acc_j, xdc_id,
+                      {"accion": "construir", "edificio_id": "mina_crystal"})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: bool(p.get("cola_edificio")), timeout=20,
+        )
+        enviar_accion(rpc, acc_j, xdc_id, {"accion": "cancelar", "cola": "edificio"})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: not (p.get("cola_edificio") or []), timeout=15,
+        )
+        avisos = (estado or {}).get("avisos") or []
+        check("Cancelar el último trabajo vacía la cola (75% reembolso)",
+              estado is not None and not (estado.get("cola_edificio") or [])
+              and any("cancelad" in str(a).lower() for a in avisos),
+              f"cola={len((estado or {}).get('cola_edificio') or [])}, avisos={avisos[:2]}")
+
+        # mercado:100⛏ →60💎 (ratio3:2 con10% de comisión)
+        cristal0 = (estado or {}).get("recursos", {}).get("cristal")
+        enviar_accion(rpc, acc_j, xdc_id,
+                      {"accion": "comerciar", "origen": "metal",
+                       "destino": "cristal", "cantidad": 100})
+        estado, serial = leer_estado(
+            rpc, acc_j, xdc_id, serial,
+            pred=lambda p: (p.get("recursos", {}).get("cristal") or 0)
+            == (cristal0 or 0) + 60, timeout=15,
+        )
+        check("Mercado:100⛏ →60💎 exactos (ratio + comisión10%)",
+              estado is not None
+              and estado.get("recursos", {}).get("cristal") == (cristal0 or 0) + 60,
+              f"cristal {cristal0} → "
+              f"{(estado or {}).get('recursos', {}).get('cristal')}")
+
+        # /top: ranking con el propio imperio
+        rpc.send_msg(acc_j, chat_j, MessageData(text="/top"))
+        par_top = bombero.esperar(
+            lambda e: isinstance(e, EventTypeIncomingMsg)
+            and "Ranking" in texto_de(e),
+            timeout=25,
+        )
+        check("/top devuelve el ranking de imperios", par_top is not None)
+
         base = (estado or {}).get("recursos", {}).get("metal")
         tick_base = (estado or {}).get("t")
         print(f"   · baseline metal={base} t={tick_base} serial={serial}", flush=True)
@@ -441,8 +508,9 @@ def main() -> int:
         if xdc2:
             estado, _ = leer_estado(rpc, acc_j, xdc2, 0, timeout=25)
             check(
-                "El XDC restaurado muestra el imperio (mina nivel 1)",
-                nivel_de(estado, "mina_metal") == 1,
+                "El XDC restaurado muestra el imperio (progreso conservado)",
+                nivel_de(estado, "mina_metal") == 2,
+                f"mina_metal={nivel_de(estado, 'mina_metal')}",
             )
 
         # ---------- segundo jugador ----------

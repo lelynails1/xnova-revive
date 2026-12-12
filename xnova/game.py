@@ -206,8 +206,13 @@ CREACION_RECURSOS = {"metal": 8000, "cristal": 5000, "deuterio": 2500}
 COLA_EDIFICIO = "edificio"
 COLA_INVESTIGACION = "investigacion"
 COLA_NAVES = "naves"
-MAX_COLA_EDIFICIO = 6          # trabajos de construcción en cola a la vez
+MAX_COLA_EDIFICIO = 10         # trabajos de construcción en cola a la vez
 ENERGIA_FACTOR_MINIMO = 0.5    # sin energía la producción nunca baja del50%
+# Mercado: ratios de valor (1 deuterio =2 cristal =3 metal) y comisión10%.
+MERCADO_RATIOS = {"metal": 3, "cristal": 2, "deuterio": 1}
+MERCADO_COMISION = 0.10
+# Aceleración de colas: deuterio por segundo de trabajo que se salta.
+ACELERACION_DEUT_POR_S = 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -601,6 +606,83 @@ def _programar_siguiente_nave(state: dict[str, Any], queue: list, now: int) -> N
     unit = int(item.get("unit", 10))
     item["fin"] = item["inicio"] + unit * int(item.get("cant", 1))
     item["dur"] = item["fin"] - item["inicio"]
+
+
+def accion_comerciar(
+    state: dict[str, Any],
+    origen: str,
+    destino: str,
+    cantidad: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Intercambio de recursos en el mercado (ratio de valor −10% comisión)."""
+    now = _now() if now is None else now
+    settle(state, now)
+    if origen not in RECURSOS or destino not in RECURSOS or origen == destino:
+        return False, "Intercambio no válido (elige dos recursos distintos)"
+    try:
+        cantidad = int(cantidad)
+    except (TypeError, ValueError):
+        return False, "Cantidad no válida"
+    if cantidad < 10:
+        return False, "Cantidad mínima:10 unidades"
+    if cantidad > 1_000_000:
+        return False, "Cantidad máxima:1.000.000 unidades"
+    if state["recursos"].get(origen, 0) < cantidad:
+        faltan = cantidad - state["recursos"].get(origen, 0)
+        return False, f"Recursos insuficientes: faltan {int(faltan)} de {origen}"
+    bruto = cantidad * MERCADO_RATIOS[destino] / MERCADO_RATIOS[origen]
+    recibido = int(math.floor(bruto * (1 - MERCADO_COMISION)))
+    if recibido < 1:
+        return False, "El cambio es demasiado pequeño"
+    nivel_almacen = state["edificios"].get(f"almacen_{destino}", 0)
+    cap = capacidad(destino, nivel_almacen)
+    cabe = cap - state["recursos"].get(destino, 0)
+    if cabe <= 0:
+        return False, f"El almacén de {destino} está lleno: amplíalo antes de cambiar"
+    recibido = min(recibido, int(cabe))
+    state["recursos"][origen] -= cantidad
+    state["recursos"][destino] = state["recursos"].get(destino, 0) + recibido
+    return (
+        True,
+        f"Cambiado {cantidad} {origen} → {recibido} {destino} (comisión10%)",
+    )
+
+
+def accion_acelerar(
+    state: dict[str, Any], cola: str, now: int | None = None
+) -> tuple[bool, str]:
+    """Paga deuterio para terminar YA la construcción/investigación activa."""
+    now = _now() if now is None else now
+    settle(state, now)
+    if cola == COLA_EDIFICIO:
+        queue = state.get("cola_edificio") or []
+        if isinstance(queue, dict):  # migración de estados antiguos
+            queue = [queue]
+            state["cola_edificio"] = queue
+        if not queue:
+            return False, "No hay ninguna construcción en curso"
+        item = queue[0]
+    elif cola == COLA_INVESTIGACION:
+        queue = None
+        item = state.get("cola_investigacion")
+        if not item:
+            return False, "No hay ninguna investigación en curso"
+    else:
+        return False, "Cola no acelerable"
+    restante = int(item["fin"]) - now
+    if restante <= 0:
+        return False, "Ya está a punto de terminar"
+    coste = max(1, int(math.ceil(restante * ACELERACION_DEUT_POR_S)))
+    if state["recursos"].get("deuterio", 0) < coste:
+        return False, f"Faltan deuterio: necesitas {coste} 💧 (ahorras {restante}s)"
+    state["recursos"]["deuterio"] -= coste
+    item["fin"] = now
+    if queue:  # reencadena los siguientes tras adelantar el primero
+        for sig in queue[1:]:
+            sig["inicio"] = max(now, int(sig["inicio"]) - restante)
+            sig["fin"] = int(sig["fin"]) - restante
+    return True, f"¡Acelerado! Termina ya (−{restante}s por {coste}💧)"
 
 
 def accion_expedicion(
