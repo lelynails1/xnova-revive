@@ -569,5 +569,117 @@ class TestTickerYOutbox(Base):
         self.assertFalse(self.store.pendientes_actualizaciones())
 
 
+class TestCombatePlanetario(Base):
+    """Planetario + PvP end-to-end con el RPC falso."""
+
+    def _start(self, chat_id: int) -> int:
+        msg = SimpleNamespace(
+            chat_id=chat_id, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return self.rpc.xdc_ids[-1]
+
+    def _estado(self, chat_id: int) -> dict:
+        return self.store.get_jugador(self.k(chat_id))["estado"]
+
+    def test_dos_jugadores_reciben_planetas_distintos(self):
+        self._start(7)
+        self._start(99)
+        p1 = self._estado(7)["planeta"]
+        p2 = self._estado(99)["planeta"]
+        self.assertNotEqual(
+            (p1["galaxy"], p1["system"], p1["slot"]),
+            (p2["galaxy"], p2["system"], p2["slot"]),
+        )
+
+    def test_estado_incluye_galaxia(self):
+        msg_id = self._start(7)
+        self._start(99)
+        self.rpc.simular_accion_xdc(msg_id, {"accion": "pedir_estado"})
+        self.bot.on_webxdc_update(1, msg_id)
+        upd = self.rpc.ultima_actualizacion(msg_id)
+        planetas = upd["payload"]["planetas"]
+        self.assertEqual(len(planetas), 2)
+        self.assertIn("galaxy", upd["payload"]["planeta"])
+
+    def test_ataque_end_to_end(self):
+        msg_a = self._start(7)
+        self._start(99)
+        coords = self._estado(99)["planeta"]
+        objetivo = f"{coords['galaxy']}:{coords['system']}:{coords['slot']}"
+        # equipo del atacante
+        j = self.store.get_jugador(self.k(7))
+        j["estado"]["naves"]["caza"] = 10
+        self.store.guardar_estado(self.k(7), j["estado"])
+        # lanza el ataque desde el XDC
+        self.rpc.simular_accion_xdc(
+            msg_a,
+            {"accion": "atacar", "objetivo": objetivo, "naves": {"caza": 3}},
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        st = self._estado(7)
+        self.assertEqual(len(st["flotas"]), 1)
+        self.assertEqual(st["flotas"][0]["mision"], "ataque")
+        self.assertEqual(st["naves"]["caza"], 7)
+        # la flota llega: forzamos el tiempo y latimos
+        st["flotas"][0]["fin"] = 1
+        self.store.guardar_estado(self.k(7), st)
+        self.bot.tick_periodico()
+        # flota resuelta + ambos bandos enterados
+        self.assertEqual(self._estado(7)["flotas"], [])
+        upd_a = self.rpc.ultima_actualizacion(msg_a)
+        avisos_a = " ".join(upd_a["payload"]["avisos"])
+        self.assertIn(objetivo, avisos_a)
+        j_def = self.store.get_jugador(self.k(99))
+        avisos_d = " ".join(j_def["estado"].get("avisos") or [])
+        if not avisos_d:
+            # el tick del defensor ya lo empujó: miramos su última actualización
+            msg_d = self.rpc.xdc_ids[-1]
+            avisos_d = " ".join(
+                self.rpc.ultima_actualizacion(msg_d)["payload"]["avisos"]
+            )
+        self.assertIn("atacado", avisos_d)
+
+    def test_espionaje_end_to_end(self):
+        msg_a = self._start(7)
+        self._start(99)
+        coords = self._estado(99)["planeta"]
+        objetivo = f"{coords['galaxy']}:{coords['system']}:{coords['slot']}"
+        j = self.store.get_jugador(self.k(7))
+        j["estado"]["naves"]["explorador"] = 5
+        self.store.guardar_estado(self.k(7), j["estado"])
+        self.rpc.simular_accion_xdc(
+            msg_a,
+            {"accion": "espionar", "objetivo": objetivo, "naves": {"explorador": 2}},
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        st = self._estado(7)
+        self.assertEqual(st["flotas"][0]["mision"], "espionaje")
+        st["flotas"][0]["fin"] = 1
+        self.store.guardar_estado(self.k(7), st)
+        self.bot.tick_periodico()
+        upd_a = self.rpc.ultima_actualizacion(msg_a)
+        avisos = " ".join(upd_a["payload"]["avisos"])
+        self.assertIn("Espionaje", avisos)
+        self.assertIn("poder total", avisos)
+        # sondas de vuelta
+        self.assertEqual(self._estado(7)["naves"]["explorador"], 5)
+
+    def test_ataque_a_planeta_inexistente(self):
+        msg_a = self._start(7)
+        j = self.store.get_jugador(self.k(7))
+        j["estado"]["naves"]["caza"] = 5
+        self.store.guardar_estado(self.k(7), j["estado"])
+        self.rpc.simular_accion_xdc(
+            msg_a,
+            {"accion": "atacar", "objetivo": "9:500:15", "naves": {"caza": 1}},
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        upd = self.rpc.ultima_actualizacion(msg_a)
+        textos = " ".join(upd["payload"]["avisos"])
+        self.assertIn("No existe ningún planeta", textos)
+        self.assertEqual(self._estado(7)["flotas"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

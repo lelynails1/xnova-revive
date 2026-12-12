@@ -571,5 +571,168 @@ class TestVistaUI(unittest.TestCase):
         self.assertEqual(s["avisos"], [])
 
 
+class TestCombate(unittest.TestCase):
+    """Mecánicas planetarias: coordenadas, ataques, espionaje y defensas."""
+
+    def test_nuevo_estado_incluye_planeta(self):
+        st = game.nuevo_estado("Ana")
+        self.assertEqual(
+            st["planeta"], {"galaxy": 1, "system": 1, "slot": 1}
+        )
+        self.assertEqual(game.planeta_de(st), (1, 1, 1))
+
+    def test_coordenada_libre_sin_colisiones(self):
+        usadas = set()
+        vistas = []
+        for i in range(60):
+            c = game.coordenada_libre(usadas, semilla=i * 131)
+            self.assertNotIn(c, usadas)
+            usadas.add(c)
+            vistas.append(c)
+        self.assertEqual(len(set(vistas)), 60)
+        # ninguna fuera de rango
+        for g, s_, k in vistas:
+            self.assertTrue(1 <= g <= 9 and 1 <= s_ <= 500 and 1 <= k <= 15)
+
+    def test_parsear_coords(self):
+        self.assertEqual(game.parsear_coords("3:45:9"), (3, 45, 9))
+        self.assertEqual(game.parsear_coords([2, 3, 4]), (2, 3, 4))
+        self.assertIsNone(game.parsear_coords("0:1:1"))
+        self.assertIsNone(game.parsear_coords("abc"))
+        self.assertIsNone(game.parsear_coords("1:2"))
+        self.assertEqual(game.coords_a_str((1, 2, 3)), "1:2:3")
+
+    def test_poder_flota_y_defensa(self):
+        st = game.nuevo_estado("Ana")
+        st["naves"]["caza"] = 10
+        st["edificios"]["bateria_laser"] = 4
+        self.assertEqual(game.poder_flota(st["naves"]), 80)
+        self.assertEqual(game.poder_defensa(st), 120)
+
+    def test_atacar_lanza_flota(self):
+        atac = game.nuevo_estado("A")
+        defen = game.nuevo_estado("B")
+        defen["planeta"] = {"galaxy": 2, "system": 5, "slot": 8}
+        atac["naves"]["caza"] = 5
+        ok, msg = game.accion_atacar(
+            atac, "2:5:8", {"caza": 2}, now=1000
+        )
+        self.assertTrue(ok, msg)
+        self.assertEqual(atac["naves"]["caza"], 3)
+        fl = atac["flotas"][0]
+        self.assertEqual(fl["mision"], "ataque")
+        self.assertEqual(fl["objetivo"], (2, 5, 8))
+        self.assertGreaterEqual(fl["fin"], 1000)
+
+    def test_atacar_bloquea_autoataque_y_coords_invalidas(self):
+        atac = game.nuevo_estado("A")
+        atac["naves"]["caza"] = 5
+        ok, msg = game.accion_atacar(atac, "1:1:1", {"caza": 1}, now=1)
+        self.assertFalse(ok)
+        self.assertIn("propio", msg)
+        ok, msg = game.accion_atacar(atac, "zzz", {"caza": 1}, now=1)
+        self.assertFalse(ok)
+
+    def test_espionaje_requiere_sonda(self):
+        atac = game.nuevo_estado("A")
+        atac["naves"]["caza"] = 5
+        ok, msg = game.accion_espionar(atac, "3:3:3", {"caza": 1}, now=1)
+        self.assertFalse(ok)
+        self.assertIn("sonda", msg)
+        atac["naves"]["explorador"] = 2
+        ok, msg = game.accion_espionar(atac, "3:3:3", {"explorador": 1}, now=1)
+        self.assertTrue(ok, msg)
+
+    def test_resolver_ataque_modelo(self):
+        """Superioridad clara gana; ambos bandos sufren pérdidas; botín al vencer."""
+        import json as _json
+
+        base_ata = game.nuevo_estado("A")
+        base_ata["planeta"] = {"galaxy": 1, "system": 1, "slot": 2}
+        base_def = game.nuevo_estado("B")
+        base_ata["naves"]["caza"] = 60
+        base_def["naves"]["caza"] = 40
+        flota = {"naves": {"caza": 60}, "objetivo": (1, 1, 1)}
+        victorias = 0
+        for _ in range(15):
+            ata = _json.loads(_json.dumps(base_ata))
+            defen = _json.loads(_json.dumps(base_def))
+            ata["naves"]["caza"] = 0  # las60 ya salieron de casa
+            t1, t2 = game.resolver_ataque(ata, defen, flota, 2000)
+            if "Victoria" in t1:
+                victorias += 1
+            self.assertLessEqual(ata["naves"]["caza"], 60)
+            self.assertLess(defen["naves"]["caza"], 40)
+            self.assertIn("atac", t2.lower())
+        self.assertGreaterEqual(victorias, 12)
+
+    def test_resolver_ataque_sin_defensa_es_victoria(self):
+        ata = game.nuevo_estado("A")
+        defen = game.nuevo_estado("B")
+        ata["naves"]["caza"] = 0  # las10 ya salieron de casa (lanzamiento)
+        t1, t2 = game.resolver_ataque(
+            ata, defen, {"naves": {"caza": 10}, "objetivo": (1, 1, 1)}, 5
+        )
+        self.assertIn("Victoria", t1)
+        # botín:25% con tope de carga (10×300=3000)
+        robado = (
+            game.CREACION_RECURSOS["metal"] - defen["recursos"]["metal"]
+        )
+        self.assertGreater(robado, 0)
+        self.assertLessEqual(robado, 2000)
+        self.assertEqual(ata["naves"]["caza"], 10)  # supervivientes de vuelta
+
+    def test_resolver_espionaje_informe_y_regreso(self):
+        ata = game.nuevo_estado("A")
+        defen = game.nuevo_estado("B")
+        defen["edificios"]["bateria_laser"] = 3
+        ata["naves"]["explorador"] = 4
+        informe = game.resolver_espionaje(
+            ata, defen, {"naves": {"explorador": 4}, "objetivo": (4, 4, 4)}, 9
+        )
+        self.assertIn("Espionaje", informe)
+        self.assertIn("poder total", informe)
+        self.assertIn("Batería Láser", informe)
+        self.assertEqual(ata["naves"]["explorador"], 8)  # sondas intactas
+
+    def test_settle_conserva_misiones_de_combate(self):
+        st = game.nuevo_estado("C")
+        st["flotas"] = [
+            {"id": 1, "naves": {"caza": 1}, "inicio": 0, "fin": 10, "dur": 10,
+             "estado": "ida", "mision": "ataque", "objetivo": (2, 2, 2)},
+            {"id": 2, "naves": {"caza": 1}, "inicio": 0, "fin": 10, "dur": 10,
+             "estado": "ida", "mision": "expedicion", "objetivo": None},
+        ]
+        game.settle(st, 100)
+        self.assertEqual(len(st["flotas"]), 1)
+        self.assertEqual(st["flotas"][0]["mision"], "ataque")
+
+    def test_estado_para_ui_planeta_galaxia_y_poderes(self):
+        st = game.nuevo_estado("A")
+        st["edificios"]["torre_laser"] = 2
+        ui = game.estado_para_ui(
+            st,
+            1000,
+            planeta={"galaxy": 5, "system": 9, "slot": 3},
+            planetas=[
+                {"galaxy": 5, "system": 9, "slot": 3, "nombre": "A", "puntos": 8},
+                {"galaxy": 1, "system": 1, "slot": 1, "nombre": "B", "puntos": 50},
+            ],
+        )
+        self.assertEqual(ui["planeta"]["galaxy"], 5)
+        self.assertEqual(len(ui["planetas"]), 2)
+        self.assertEqual(ui["poder_defensa"], 200)
+        self.assertIn("poder_flota", ui)
+        caza = [n for n in ui["naves"] if n["id"] == "caza"][0]
+        self.assertEqual(caza["poder"], 8)
+
+    def test_defensas_planetarias_definidas(self):
+        for eid in ("bateria_laser", "torre_laser", "canon_gauss", "misil_defensivo"):
+            d = game.EDIFICIOS[eid]
+            self.assertIn("defensa", d, eid)
+            self.assertGreater(d["defensa"], 0, eid)
+            self.assertGreaterEqual(d["max"], 20, eid)
+
+
 if __name__ == "__main__":
     unittest.main()

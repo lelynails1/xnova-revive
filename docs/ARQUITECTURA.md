@@ -10,7 +10,7 @@ bidireccional ligero entre el bot (servidor del juego) y la mini-app XDC
 ┌─────────────────────────── CHAT CIFRADO (Delta Chat / ArcaneChat) ───────────────────────────┐
 │                                                                                              │
 │  1. EL BOT ENVÍA EL ESTADO                                                                  │
-│     game.estado_para_ui() calcula recursos, edificios, colas y flotas                        │
+│     game.estado_para_ui() calcula recursos, edificios, colas, flotas, planetas y poderes      │
 │     → JSON compacto (~5-8 KB)                                                                │
 │     → rpc.send_webxdc_status_update(msg_id, {"payload": <estado>, "summary": "⛏1.2k 💎800"}) │
 │                                                                                              │
@@ -60,11 +60,11 @@ bot.py ────────────── CLI (deltabot-cli): init/serve
    │
    └─ xnova.handlers ─ GameBot: orquesta bienvenida + comandos + acciones
          │
-         ├─ xnova.game ── motor puro: estados, validación, colas, flotas
+         ├─ xnova.game ── motor puro: estados, validación, colas, flotas, combate PvP, planetario
          ├─ xnova.store ─ SQLite: jugadores, instancias, seriales, saludos
          └─ xnova.xdc ─── empaqueta webxdc/ → <home>/xnova.xdc
 
-webxdc/index.html ──── UI: recursos, edificios, ciencia, astillero, flota, ayuda
+webxdc/index.html ──── UI: recursos, edificios, ciencia, astillero, flota, galaxia, ayuda
 ```
 
 ## Seguridad del bucle

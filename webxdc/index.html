@@ -170,6 +170,7 @@
   <button data-tab="investigacion"><img src="img/tc_energia.png" alt="">Ciencia</button>
   <button data-tab="naves"><img src="img/nv_carguero.png" alt="">Astillero</button>
   <button data-tab="flota"><img src="img/nv_explorador.png" alt="">Flota</button>
+  <button data-tab="galaxia"><img src="img/ed_planeta.png" alt="">Galaxia</button>
   <button data-tab="mercado"><img src="img/rec_cristal.png" alt="">Mercado</button>
   <button data-tab="ayuda"><img src="img/tc_blindaje.png" alt="">Ayuda</button>
 </nav>
@@ -188,6 +189,7 @@ var lastAsk = 0;           // ms de la última petición de estado
 var pendiente = false;     // hay una acción en vuelo
 var cantidades = {};       // cantidades seleccionadas por nave (UI)
 var flotaSel = {};         // naves seleccionadas para la expedición (UI)
+var objCoords = "";        // objetivo g:s:k elegido en la Galaxia o a mano
 var vista = localStorage.getItem("xnova_vista") || "cuadros"; // cuadros | lista
 var optimistas = [];       // trabajos "en vuelo": se muestran YA al clicar
 try { optimistas = JSON.parse(localStorage.getItem("xnova_optimistas") || "[]") || []; } catch (e) {}
@@ -331,7 +333,11 @@ function renderRecs(){
       '<div class="sub">' + sub + "</div>" +
       '<div class="bar ' + cls + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
   }).join("");
-  $("puntos").textContent = "⭐ " + fmtN(S.jugador.puntos);
+  var pl0 = S.planeta;
+  var coords0 = (pl0 && pl0.galaxy)
+    ? " [" + pl0.galaxy + ":" + pl0.system + ":" + pl0.slot + "]" : "";
+  $("puntos").textContent = "⭐ " + fmtN(S.jugador.puntos) + coords0;
+  $("puntos").title = "Tu planeta" + (coords0 ? " " + coords0 : "");
 }
 
 /* Barra de progreso de una cola (edificio/tecnología/nave/expedición) */
@@ -511,6 +517,36 @@ function renderNaves(){
   return h;
 }
 
+function renderGalaxia(){
+  var h = '<div class="banner-info"><h3>🌌 Galaxia</h3>' +
+    "<p>Planetario de los imperios conocidos. Conquistar empieza aquí: " +
+    "elige objetivo y lanza el ataque o el espionaje desde Flota.</p></div>";
+  var yo = S.planeta ? (S.planeta.galaxy + ":" + S.planeta.system + ":" + S.planeta.slot) : "";
+  var lista = S.planetas || [];
+  if (!lista.length) {
+    h += '<p class="footnote">Todavía no hay planetas registrados.</p>';
+    return h;
+  }
+  h += lista.map(function(pl){
+    var c = pl.galaxy + ":" + pl.system + ":" + pl.slot;
+    var mio = c === yo;
+    var botones = mio
+      ? '<span class="footnote" style="margin:0">TU PLANETA</span>'
+      : '<div style="display:flex;gap:6px;margin-top:6px">' +
+        '<button class="btn" style="flex:1" data-act="gobj" data-coords="' + c +
+        '" data-mode="atacar">⚔ Atacar</button>' +
+        '<button class="btn" style="flex:1" data-act="gobj" data-coords="' + c +
+        '" data-mode="espionar">🔭 Espionar</button></div>';
+    return '<div class="fleet" style="flex-wrap:wrap">' +
+      '<img src="img/ed_planeta.png" alt="">' +
+      '<div class="q-txt" style="flex:1;min-width:140px">' +
+      "<b>[" + c + "] " + esc(pl.nombre) + "</b>" +
+      "<span>⭐ " + fmtN(pl.puntos) + " puntos</span></div>" +
+      botones + "</div>";
+  }).join("");
+  return h;
+}
+
 function renderFlota(){
   var h = "";
   if (S.ultimo_viaje) {
@@ -519,14 +555,29 @@ function renderFlota(){
   (S.flotas || []).forEach(function(f){
     var partes = [];
     for (var k in f.naves) partes.push(f.naves[k] + "× " + k);
+    var mision = f.mision === "ataque" ? "⚔ Ataque" :
+      f.mision === "espionaje" ? "🔭 Espionaje" : "🛸 Expedición";
+    var dest = f.objetivo ? " → [" + f.objetivo.join(":") + "]" : "";
     h += '<div class="fleet"><img src="img/nv_explorador.png" alt="">' +
-      '<div class="q-txt" style="flex:1"><b>Expedición #' + f.id + "</b>" +
+      '<div class="q-txt" style="flex:1"><b>' + mision + " #" + f.id + esc(dest) + "</b>" +
       "<span>" + esc(partes.join(", ")) + " · de vuelta en</span>" + barraProg(f) + "</div>" +
       '<span class="cd" data-fin="' + f.fin + '">…</span></div>';
   });
-  h += '<div class="banner-info"><h3>🛰 Expediciones</h3>' +
-    "<p>Manda naves al espacio profundo: traen recursos (y algún percance). " +
-    "Cuantas más naves y sondas, mayor el botín. Duración base: 30 min.</p></div>";
+  var objVal = esc(objCoords || "");
+  var opts = (S.planetas || []).map(function(pl){
+    var c = pl.galaxy + ":" + pl.system + ":" + pl.slot;
+    return '<option value="' + c + '">' +
+      esc(c + " — " + pl.nombre + " ⭐" + fmtN(pl.puntos)) + "</option>";
+  }).join("");
+  h += '<div class="banner-info"><h3>🎯 Misiones</h3>' +
+    "<p>Expedición: recursos al azar. Ataque: botín contra otro imperio. " +
+    "Espionaje: informe con sondas.</p>" +
+    '<input id="objcoords" list="listaplanetas" value="' + objVal + '" ' +
+    'placeholder="galaxia:sistema:slot" oninput="objCoords=this.value" ' +
+    'style="width:100%;box-sizing:border-box;margin:4px 0">' +
+    '<datalist id="listaplanetas">' + opts + "</datalist>" +
+    '<p class="footnote">🛡 defensa ' + fmtN(S.poder_defensa || 0) +
+    " · ⚔ flota " + fmtN(S.poder_flota || 0) + "</p></div>";
 
   var seleccion = 0;
   h += S.naves.map(function(n){
@@ -536,13 +587,18 @@ function renderFlota(){
     if (!n.disponible && !sel) return "";
     return '<div class="ship-row"><img src="' + n.icono + '" alt="">' +
       '<div class="t"><b>' + esc(n.nombre) + "</b><span>Disponibles: " + n.disponible +
-      " · carga " + fmtN(n.capacidad) + "</span></div>" +
+      " · carga " + fmtN(n.capacidad) + " · ⚔ " + fmtN(n.poder || 0) + "</span></div>" +
       '<div class="qty"><button class="mini" data-act="fsel" data-id="' + n.id + '" data-d="-1">−</button>' +
       '<input type="number" min="0" max="' + n.disponible + '" value="' + sel + '" data-act="finput" data-id="' + n.id + '">' +
       '<button class="mini" data-act="fsel" data-id="' + n.id + '" data-d="1">+</button>' +
       '<button class="mini" data-act="fall" data-id="' + n.id + '">Todos</button></div></div>';
   }).join("");
 
+  h += '<div style="display:flex;gap:6px;margin-top:8px">' +
+    '<button class="btn" style="flex:1" data-act="atacar"' +
+    (seleccion ? "" : " disabled") + ">⚔ Atacar</button>" +
+    '<button class="btn" style="flex:1" data-act="espionar"' +
+    (seleccion ? "" : " disabled") + ">🔭 Espionar</button></div>";
   h += '<button class="btn" style="margin-top:6px" data-act="expedicion"' +
     (seleccion ? "" : " disabled") + ">🚀 Lanzar expedición" +
     (seleccion ? " (" + seleccion + " naves)" : "") + "</button>";
@@ -667,6 +723,7 @@ function render(){
     tab === "investigacion" ? renderInvestigacion() :
     tab === "naves" ? renderNaves() :
     tab === "flota" ? renderFlota() :
+    tab === "galaxia" ? renderGalaxia() :
     tab === "mercado" ? renderMercado() : renderAyuda();
   $("content").innerHTML = html;
   tick();
@@ -777,6 +834,29 @@ document.addEventListener("click", function(ev){
     S.naves.forEach(function(n){ if (n.id === id) sh2 = n; });
     flotaSel[id] = sh2 ? sh2.disponible : 0;
     render();
+  }
+  else if (act === "gobj") {
+    objCoords = el.getAttribute("data-coords") || "";
+    tab = "flota";
+    document.querySelectorAll("#tabs button").forEach(function(b){
+      b.classList.toggle("on", b.getAttribute("data-tab") === tab);
+    });
+    render();
+    toast("Objetivo [" + objCoords + "] listo: elige naves y misión 🎯", "ok");
+  }
+  else if (act === "atacar" || act === "espionar") {
+    var inObj = $("objcoords");
+    var objetivo = (inObj && inObj.value.trim()) || objCoords;
+    if (!objetivo) { toast("Elige un objetivo (g:s:k)", "err"); return; }
+    var sel = {}, total = 0;
+    for (var k3 in flotaSel) { if (flotaSel[k3] > 0) { sel[k3] = flotaSel[k3]; total += flotaSel[k3]; } }
+    if (!total) { toast("Selecciona al menos una nave", "err"); return; }
+    var etq = act === "atacar" ? "Ataque" : "Espionaje";
+    if (accion({accion:act, naves:sel, objetivo:objetivo}, 1000, el)) {
+      flotaSel = {};
+      toast(etq + " hacia [" + objetivo + "] lanzado 🎯", "ok");
+      setTimeout(function(){ render(); }, 1200);
+    }
   }
   else if (act === "expedicion") {
     var sel = {};

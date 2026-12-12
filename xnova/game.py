@@ -48,7 +48,7 @@ EDIFICIOS: dict[str, dict[str, Any]] = {
         "nombre": "Sintetizador de Deuterio",
         "icono": "img/ed_sintr_deuterio.png",
         "desc": "Condensa deuterio a partir del océano.",
-        "coste": {"metal": 225, "cristal": 75, "deuterio": 0},
+        "coste": {"metal": 150, "cristal": 50, "deuterio": 0},
         "requisitos": {"mina_crystal": 2},
         "max": 30,
     },
@@ -140,6 +140,43 @@ EDIFICIOS: dict[str, dict[str, Any]] = {
         "requisitos": {"astillero": 3},
         "max": 20,
     },
+    # -------- Defensas planetarias: poder por nivel contra atacantes --------
+    "bateria_laser": {
+        "nombre": "Batería Láser",
+        "icono": "img/ed_bateria_laser.png",
+        "desc": "Defensa orbital: +30 de poder de defensa por nivel.",
+        "coste": {"metal": 150, "cristal": 50, "deuterio": 0},
+        "requisitos": {"mina_crystal": 2},
+        "max": 30,
+        "defensa": 30,
+    },
+    "torre_laser": {
+        "nombre": "Torre Láser",
+        "icono": "img/ed_torre_laser.png",
+        "desc": "Defensa pesada: +100 de poder por nivel.",
+        "coste": {"metal": 400, "cristal": 200, "deuterio": 0},
+        "requisitos": {"mina_crystal": 4},
+        "max": 30,
+        "defensa": 100,
+    },
+    "canon_gauss": {
+        "nombre": "Cañón Gauss",
+        "icono": "img/ed_canon_gauss.png",
+        "desc": "Artillería de precisión: +400 de poder por nivel.",
+        "coste": {"metal": 1000, "cristal": 500, "deuterio": 200},
+        "requisitos": {"fabrica_roboticas": 3},
+        "max": 30,
+        "defensa": 400,
+    },
+    "misil_defensivo": {
+        "nombre": "Misil Defensivo",
+        "icono": "img/ed_misil_defensivo.png",
+        "desc": "Última línea: +1500 de poder por nivel.",
+        "coste": {"metal": 2500, "cristal": 1500, "deuterio": 800},
+        "requisitos": {"puerto_espacial": 2},
+        "max": 30,
+        "defensa": 1500,
+    },
 }
 
 TECNOLOGIAS: dict[str, dict[str, Any]] = {
@@ -224,6 +261,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Transporta 5.000 unidades de recursos.",
         "coste": {"metal": 700, "cristal": 500, "deuterio": 0},
         "capacidad": 5000,
+        "poder": 5,
         "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
     },
     "carguero_grande": {
@@ -232,6 +270,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Transporta 25.000 unidades de recursos.",
         "coste": {"metal": 3000, "cristal": 2500, "deuterio": 0},
         "capacidad": 25000,
+        "poder": 5,
         "requisitos": {"astillero": 3, "tecnologia_impulso": 1},
     },
     "luchador_ligero": {
@@ -240,6 +279,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Nave de combate ligera para expediciones.",
         "coste": {"metal": 1200, "cristal": 500, "deuterio": 0},
         "capacidad": 500,
+        "poder": 15,
         "requisitos": {"astillero": 2, "tecnologia_combustion": 1},
     },
     "explorador": {
@@ -248,6 +288,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Rápida sonda: más botín en cada expedición.",
         "coste": {"metal": 0, "cristal": 400, "deuterio": 400},
         "capacidad": 5000,
+        "poder": 2,
         "requisitos": {"astillero": 1, "tecnologia_combustion": 2},
     },
     "crucero": {
@@ -256,6 +297,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Buque de escolta: +8% de botín por crucero en la expedición.",
         "coste": {"metal": 3500, "cristal": 1500, "deuterio": 500},
         "capacidad": 8000,
+        "poder": 60,
         "requisitos": {"astillero": 3, "puerto_espacial": 1},
         "botin": 0.08,
     },
@@ -265,6 +307,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Blindaje móvil: -6% de pérdidas por acorazado en la flota.",
         "coste": {"metal": 8000, "cristal": 4000, "deuterio": 2000},
         "capacidad": 15000,
+        "poder": 150,
         "requisitos": {"astillero": 5, "puerto_espacial": 2, "tecnologia_blindaje": 2},
         "escudo": 0.06,
     },
@@ -275,6 +318,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Barato y rápido: +5% de botín por dron en la expedición.",
         "coste": {"metal": 150, "cristal": 250, "deuterio": 0},
         "capacidad": 500,
+        "poder": 3,
         "requisitos": {"astillero": 1},
         "botin": 0.05,
     },
@@ -284,6 +328,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Caza económica: -2% de pérdidas por unidad.",
         "coste": {"metal": 600, "cristal": 400, "deuterio": 0},
         "capacidad": 300,
+        "poder": 8,
         "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
         "escudo": 0.02,
     },
@@ -291,8 +336,9 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Transportero Rápido",
         "icono": "img/nv_transportero_rapido.png",
         "desc": "8.000 de capacidad por muy poco metal.",
-        "coste": {"metal": 250, "cristal": 300, "deuterio": 0},
+        "coste": {"metal": 900, "cristal": 700, "deuterio": 0},
         "capacidad": 8000,
+        "poder": 5,
         "requisitos": {"astillero": 1, "tecnologia_combustion": 1},
     },
     # ---------------- T2 ----------------
@@ -302,6 +348,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Blindaje ligero: -4% de pérdidas por unidad.",
         "coste": {"metal": 2500, "cristal": 1200, "deuterio": 0},
         "capacidad": 800,
+        "poder": 40,
         "requisitos": {"astillero": 2, "tecnologia_combustion": 2},
         "escudo": 0.04,
     },
@@ -311,6 +358,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "12.000 de capacidad para mover tu imperio.",
         "coste": {"metal": 1500, "cristal": 1500, "deuterio": 0},
         "capacidad": 12000,
+        "poder": 5,
         "requisitos": {"astillero": 2, "tecnologia_impulso": 1},
     },
     "interceptor": {
@@ -319,6 +367,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Veloz: +3% de botín y -5% de pérdidas por unidad.",
         "coste": {"metal": 1800, "cristal": 900, "deuterio": 300},
         "capacidad": 600,
+        "poder": 35,
         "requisitos": {"astillero": 3, "tecnologia_impulso": 1},
         "botin": 0.03,
         "escudo": 0.05,
@@ -327,8 +376,9 @@ NAVES: dict[str, dict[str, Any]] = {
         "nombre": "Lanzadera",
         "icono": "img/nv_lanzadera.png",
         "desc": "15.000 de capacidad a precio de transporte.",
-        "coste": {"metal": 1000, "cristal": 800, "deuterio": 200},
+        "coste": {"metal": 1800, "cristal": 1400, "deuterio": 400},
         "capacidad": 15000,
+        "poder": 5,
         "requisitos": {"astillero": 3, "tecnologia_impulso": 2},
     },
     # ---------------- T3: Puerto Espacial ----------------
@@ -338,6 +388,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Escolta polivalente: -5% de pérdidas por unidad.",
         "coste": {"metal": 2200, "cristal": 1400, "deuterio": 600},
         "capacidad": 4000,
+        "poder": 45,
         "requisitos": {"astillero": 3, "puerto_espacial": 1},
         "escudo": 0.05,
     },
@@ -347,6 +398,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Refleja señales: +10% de botín por satélite.",
         "coste": {"metal": 0, "cristal": 600, "deuterio": 300},
         "capacidad": 1000,
+        "poder": 2,
         "requisitos": {"astillero": 3, "puerto_espacial": 1, "tecnologia_energia": 1},
         "botin": 0.10,
     },
@@ -356,6 +408,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Mapea el vacío: +12% de botín por unidad.",
         "coste": {"metal": 800, "cristal": 1200, "deuterio": 1500},
         "capacidad": 7000,
+        "poder": 4,
         "requisitos": {"astillero": 3, "puerto_espacial": 1,
                        "tecnologia_combustion": 4, "observatorio": 1},
         "botin": 0.12,
@@ -366,6 +419,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Escudo de flota: -7% de pérdidas por unidad.",
         "coste": {"metal": 3000, "cristal": 2000, "deuterio": 1000},
         "capacidad": 3000,
+        "poder": 60,
         "requisitos": {"astillero": 3, "puerto_espacial": 1, "tecnologia_blindaje": 2},
         "escudo": 0.07,
     },
@@ -376,6 +430,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Saquea ciudades: +5% de botín por unidad.",
         "coste": {"metal": 3800, "cristal": 2800, "deuterio": 800},
         "capacidad": 5000,
+        "poder": 70,
         "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_laser": 2},
         "botin": 0.05,
     },
@@ -385,6 +440,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Escolta pesada: -6% de pérdidas por unidad.",
         "coste": {"metal": 4500, "cristal": 2500, "deuterio": 1200},
         "capacidad": 6000,
+        "poder": 80,
         "requisitos": {"astillero": 4, "puerto_espacial": 2,
                        "tecnologia_plasma": 1, "taller_componentes": 1},
         "escudo": 0.06,
@@ -395,6 +451,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "30.000 de capacidad con -4% de pérdidas por unidad.",
         "coste": {"metal": 4000, "cristal": 3500, "deuterio": 500},
         "capacidad": 30000,
+        "poder": 10,
         "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_blindaje": 1},
         "escudo": 0.04,
     },
@@ -404,6 +461,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "40.000 de capacidad: el camión del espacio.",
         "coste": {"metal": 5000, "cristal": 3000, "deuterio": 0},
         "capacidad": 40000,
+        "poder": 10,
         "requisitos": {"astillero": 4, "puerto_espacial": 1, "tecnologia_impulso": 2},
     },
     "portaaviones": {
@@ -412,6 +470,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Base de combate: -8% de pérdidas por unidad.",
         "coste": {"metal": 7000, "cristal": 5000, "deuterio": 2000},
         "capacidad": 12000,
+        "poder": 110,
         "requisitos": {"astillero": 4, "puerto_espacial": 2, "tecnologia_blindaje": 1},
         "escudo": 0.08,
     },
@@ -422,6 +481,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "+6% de botín y -3% de pérdidas por unidad.",
         "coste": {"metal": 9000, "cristal": 6000, "deuterio": 2500},
         "capacidad": 18000,
+        "poder": 130,
         "requisitos": {"astillero": 5, "puerto_espacial": 2, "tecnologia_plasma": 2},
         "botin": 0.06,
         "escudo": 0.03,
@@ -432,6 +492,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "Coloso blindado: -10% de pérdidas por unidad.",
         "coste": {"metal": 15000, "cristal": 9000, "deuterio": 5000},
         "capacidad": 30000,
+        "poder": 260,
         "requisitos": {"astillero": 6, "puerto_espacial": 3, "tecnologia_blindaje": 3},
         "escudo": 0.10,
     },
@@ -442,6 +503,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "60.000 de capacidad: +4% de botín y -12% de pérdidas.",
         "coste": {"metal": 25000, "cristal": 18000, "deuterio": 9000},
         "capacidad": 60000,
+        "poder": 400,
         "requisitos": {"astillero": 7, "puerto_espacial": 4,
                        "tecnologia_plasma": 3, "tecnologia_materiales": 2},
         "botin": 0.04,
@@ -453,6 +515,7 @@ NAVES: dict[str, dict[str, Any]] = {
         "desc": "80.000 de capacidad y -15% de pérdidas por unidad.",
         "coste": {"metal": 30000, "cristal": 25000, "deuterio": 12000},
         "capacidad": 80000,
+        "poder": 600,
         "requisitos": {"astillero": 8, "puerto_espacial": 5, "tecnologia_blindaje": 4},
         "escudo": 0.15,
     },
@@ -460,7 +523,7 @@ NAVES: dict[str, dict[str, Any]] = {
 
 # Producción por hora con nivel L: k * L * 1.1**L  (clásico xNova/OGame).
 # ×60 respecto al clásico: los recursos suben visiblemente cada segundo.
-_PROD_K = {"metal": 1800.0, "cristal": 1200.0, "deuterio": 600.0, "solar": 1200.0}
+_PROD_K = {"metal": 1800.0, "cristal": 1200.0, "deuterio": 900.0, "solar": 1200.0}
 # Consumo energético por nivel: k * L * 1.1**L.
 _CONSUMO_K = {"mina_metal": 10.0, "mina_crystal": 10.0, "sintr_deuterio": 20.0}
 _PRODUCION_EDIFICIO = {"metal": "mina_metal", "cristal": "mina_crystal", "deuterio": "sintr_deuterio"}
@@ -470,6 +533,15 @@ DIVISOR_TIEMPO_EDIFICIO = 24.0    # segundos por unidad de coste total
 DIVISOR_TIEMPO_NAVE = 20.0
 EXPEDICION_BASE_S = 1800.0        # 30 minutos
 EXPEDICION_MIN_S = 900.0          # tope inferior de duración
+# (duración base, mínimo) por tipo de misión — ataque y espionaje viajan
+# más rápido que una expedición de botín.
+DURACION_MISION = {
+    "expedicion": (1800.0, 900.0),
+    "ataque": (1200.0, 600.0),
+    "espionaje": (600.0, 300.0),
+}
+# Naves capaces de espiar (sondas).
+SONDAS = {"explorador", "dron", "satelite_espejo", "explorador_profundo"}
 ALMACEN_BASE = 10000
 ALMACEN_FACTOR = 2.5
 CREACION_RECURSOS = {"metal": 8000, "cristal": 5000, "deuterio": 2500}
@@ -559,6 +631,9 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         "nombre": nombre,
         "creado": now,
         "tick": now,
+        # Planeta propio con coordenadas únicas [galaxia:sistema:slot].
+        # El bot lo reasigna con `coordenada_libre` al crear el imperio.
+        "planeta": {"galaxy": 1, "system": 1, "slot": 1},
         "recursos": dict(CREACION_RECURSOS),
         # Imperio inicial con producción real desde el minuto0:
         # minas Nv2 + sintetizador Nv2 + planta solar Nv1.
@@ -580,6 +655,71 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         "next_fleet_id": 1,
         "avisos": [],
     }
+
+
+def planeta_de(state: dict[str, Any]) -> tuple[int, int, int]:
+    """Coordenadas del planeta del estado (fallback1:1:1)."""
+    pl = state.get("planeta") or {}
+    try:
+        return (int(pl.get("galaxy", 1)), int(pl.get("system", 1)), int(pl.get("slot", 1)))
+    except (TypeError, ValueError):
+        return (1, 1, 1)
+
+
+def coords_a_str(coords: tuple[int, int, int]) -> str:
+    return f"{coords[0]}:{coords[1]}:{coords[2]}"
+
+
+def parsear_coords(texto: Any) -> tuple[int, int, int] | None:
+    """Accepta «1:23:4» (o lista) y devuelve las coordenadas o None."""
+    if isinstance(texto, (list, tuple)) and len(texto) == 3:
+        try:
+            g, s_, k = (int(x) for x in texto)
+        except (TypeError, ValueError):
+            return None
+    else:
+        partes = str(texto or "").strip().split(":")
+        if len(partes) != 3:
+            return None
+        try:
+            g, s_, k = (int(x) for x in partes)
+        except ValueError:
+            return None
+    if not (1 <= g <= 9 and 1 <= s_ <= 500 and 1 <= k <= 15):
+        return None
+    return (g, s_, k)
+
+
+def coordenada_libre(usadas: set[tuple[int, int, int]], semilla: int = 0) -> tuple[int, int, int]:
+    """Primera coordenada libre recorriendo la galaxia desde una semilla."""
+    total = 9 * 500 * 15
+    inicio = int(semilla) % total
+    for i in range(total):
+        idx = (inicio + i) % total
+        g = idx // (500 * 15) + 1
+        resto = idx % (500 * 15)
+        s_ = resto // 15 + 1
+        k = resto % 15 + 1
+        if (g, s_, k) not in usadas:
+            return (g, s_, k)
+    return (9, 500, 15)
+
+
+def poder_flota(naves: dict[str, int]) -> int:
+    """Poder de combate total de una flota."""
+    return int(sum(NAVES.get(k, {}).get("poder", 0) * c for k, c in naves.items()))
+
+
+def poder_defensa(state: dict[str, Any]) -> int:
+    """Poder de las defensas planetarias (edificios con campo «defensa»)."""
+    ed = state["edificios"]
+    return int(
+        sum(
+            EDIFICIOS[k].get("defensa", 0) * lvl
+            for k, lvl in ed.items()
+            if k in EDIFICIOS and EDIFICIOS[k].get("defensa")
+        )
+    )
 
 
 def avisar(state: dict[str, Any], texto: str) -> None:
@@ -646,11 +786,19 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
 
     # Flotas: llegada a casa
     flotas = state.get("flotas") or []
-    llegadas = [f for f in flotas if now >= f["fin"]]
+    llegadas = [
+        f for f in flotas
+        if now >= f["fin"] and f.get("mision", "expedicion") == "expedicion"
+    ]
     for fl in llegadas:
         _resolver_expedicion(state, fl, now, eventos)
     if llegadas:
-        state["flotas"] = [f for f in flotas if now < f["fin"]]
+        # Los ataques/espionajes pendientes se quedan: los resuelve el bot
+        # (necesita cargar el planeta objetivo desde la base de datos).
+        state["flotas"] = [
+            f for f in flotas
+            if now < f["fin"] or f.get("mision", "expedicion") != "expedicion"
+        ]
 
     # Los eventos de completado se propagan como avisos: la mini-app los
     # muestra como toast en el próximo estado («Edificio completado…»).
@@ -1032,13 +1180,7 @@ def accion_expedicion(
     if total_naves == 0:
         return False, "Selecciona al menos una nave"
 
-    inv = state["investigaciones"]
-    dur = (
-        EXPEDICION_BASE_S
-        * (1 - 0.08 * inv.get("tecnologia_combustion", 0))
-        * (1 - 0.06 * inv.get("tecnologia_navegacion", 0))
-    )
-    dur = int(max(EXPEDICION_MIN_S, dur))
+    dur = _dur_mision(state, "expedicion")
 
     for k, c in seleccion.items():
         disponibles[k] -= c
@@ -1053,10 +1195,279 @@ def accion_expedicion(
             "fin": now + dur,
             "dur": dur,
             "estado": "ida",
+            "mision": "expedicion",
+            "objetivo": None,
         }
     )
     resumen = ", ".join(f"{c}× {NAVES[k]['nombre']}" for k, c in seleccion.items())
     return True, f"Expedición #{fleet_id} lanzada: {resumen}"
+
+
+def _dur_mision(state: dict[str, Any], mision: str) -> int:
+    """Duración de una misión con los bonus de Combustión y Navegación."""
+    base, minimo = DURACION_MISION.get(mision, DURACION_MISION["expedicion"])
+    inv = state["investigaciones"]
+    dur = base * (1 - 0.08 * inv.get("tecnologia_combustion", 0))
+    dur *= 1 - 0.06 * inv.get("tecnologia_navegacion", 0)
+    return int(max(minimo, dur))
+
+
+def _seleccionar_naves(
+    state: dict[str, Any], naves: Any
+) -> tuple[bool, dict[str, int] | str]:
+    """Valida una selección de naves; devuelve (True, {nave: c}) o (False, msg)."""
+    disponibles = state["naves"]
+    if not isinstance(naves, dict) or not naves:
+        return False, "Selecciona al menos una nave"
+    seleccion: dict[str, int] = {}
+    total = 0
+    for k, v in naves.items():
+        if k not in NAVES:
+            return False, "Nave desconocida"
+        try:
+            c = int(v)
+        except (TypeError, ValueError):
+            return False, "Cantidad no válida"
+        if c <= 0:
+            continue
+        if disponibles.get(k, 0) < c:
+            return False, f"No tienes suficientes {NAVES[k]['nombre']}"
+        seleccion[k] = c
+        total += c
+    if total == 0:
+        return False, "Selecciona al menos una nave"
+    return True, seleccion
+
+
+def _lanzar_flota(
+    state: dict[str, Any],
+    seleccion: dict[str, int],
+    now: int,
+    mision: str,
+    objetivo: tuple[int, int, int] | None,
+) -> tuple[int, int]:
+    """Resta las naves y crea la flota. Devuelve (id, duración)."""
+    for k, c in seleccion.items():
+        state["naves"][k] -= c
+    fleet_id = int(state.get("next_fleet_id", 1))
+    state["next_fleet_id"] = fleet_id + 1
+    dur = _dur_mision(state, mision)
+    state.setdefault("flotas", []).append(
+        {
+            "id": fleet_id,
+            "naves": seleccion,
+            "inicio": now,
+            "fin": now + dur,
+            "dur": dur,
+            "estado": "ida",
+            "mision": mision,
+            "objetivo": objetivo,
+        }
+    )
+    return fleet_id, dur
+
+
+def _resumen_naves(naves: dict[str, int]) -> str:
+    partes = [f"{c}× {NAVES[k]['nombre']}" for k, c in naves.items() if c]
+    return ", ".join(partes) or "nada"
+
+
+def accion_atacar(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Lanza una flota a atacar el planeta en `objetivo` («g:s:k»)."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    if coords == planeta_de(state):
+        return False, "No puedes atacar tu propio planeta"
+    ok, sel = _seleccionar_naves(state, naves)
+    if not ok:
+        return False, str(sel)
+    fleet_id, dur = _lanzar_flota(state, sel, now, "ataque", coords)
+    return (
+        True,
+        f"Ataque #{fleet_id} → [{coords_a_str(coords)}] en {dur}s: "
+        f"{_resumen_naves(sel)}",
+    )
+
+
+def accion_espionar(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Envía sondas a espiar el planeta en `objetivo` («g:s:k»)."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    if coords == planeta_de(state):
+        return False, "No puedes espiar tu propio planeta"
+    ok, sel = _seleccionar_naves(state, naves)
+    if not ok:
+        return False, str(sel)
+    if not (set(sel) & SONDAS):
+        return False, (
+            "Envía al menos una sonda: Explorador, Dron, "
+            "Satélite Espejo o Explorador Profundo"
+        )
+    fleet_id, dur = _lanzar_flota(state, sel, now, "espionaje", coords)
+    return (
+        True,
+        f"Espionaje #{fleet_id} → [{coords_a_str(coords)}] en {dur}s: "
+        f"{_resumen_naves(sel)}",
+    )
+
+
+def resolver_ataque(
+    ata: dict[str, Any],
+    defen: dict[str, Any],
+    flota: dict[str, Any],
+    now: int | None = None,
+) -> tuple[str, str]:
+    """Resuelve un ataque entre dos imperios. Devuelve (texto_atacante, texto_defensor).
+
+    Modelo: poder de flota (campo «poder» de cada nave) + defensas planetarias,
+    con ±15% de azar. Pérdidas proporcionales al poder enemigo; si el atacante
+    gana, se lleva hasta el25% de cada recurso (tope: capacidad de carga).
+    """
+    now = _now() if now is None else now
+    rng = random.Random()
+    naves_ataque = dict(flota.get("naves") or {})
+    objetivo = flota.get("objetivo")
+    etiqueta = coords_a_str(objetivo) if objetivo else "?"
+    quien_defiende = defen.get("nombre", "Comandante")
+
+    poder_a0 = poder_flota(naves_ataque)
+    poder_d0 = poder_defensa(defen) + poder_flota(defen.get("naves") or {})
+    pa = poder_a0 * rng.uniform(0.85, 1.15)
+    pd = poder_d0 * rng.uniform(0.85, 1.15)
+    total = pa + pd or 1.0
+    frac_def = min(1.0, pa / total)   # pierde el defensor
+    frac_ata = min(1.0, pd / total)   # pierde el atacante
+
+    # --- pérdidas del atacante (sobre la flota enviada) ---
+    perd_ata: dict[str, int] = {}
+    supervivientes: dict[str, int] = {}
+    for k, c in naves_ataque.items():
+        muertos = c if (c and frac_ata >= 0.999) else min(c, int(round(c * frac_ata)))
+        perd_ata[k] = muertos
+        supervivientes[k] = c - muertos
+
+    # --- pérdidas del defensor (naves en casa) ---
+    perd_def: dict[str, int] = {}
+    for k, c in (defen.get("naves") or {}).items():
+        muertos = c if (c and frac_def >= 0.999) else min(c, int(round(c * frac_def)))
+        perd_def[k] = muertos
+        defen["naves"][k] = c - muertos
+
+    gana = pa > pd
+    botin: dict[str, float] = {}
+    if gana:
+        capacidad_carga = sum(
+            NAVES[k]["capacidad"] * supervivientes.get(k, 0) for k in supervivientes
+        )
+        objetivo_recurso = {
+            r: defen["recursos"].get(r, 0) * 0.25 for r in RECURSOS
+        }
+        total_obj = sum(objetivo_recurso.values())
+        escala = min(1.0, capacidad_carga / total_obj) if total_obj > 0 else 0.0
+        for r in RECURSOS:
+            if escala <= 0:
+                break
+            cap_ata = capacidad(r, ata["edificios"].get(f"almacen_{r}", 0))
+            disponible_ata = max(0.0, cap_ata - ata["recursos"].get(r, 0))
+            tomar = min(
+                objetivo_recurso[r] * escala,
+                disponible_ata,
+                defen["recursos"].get(r, 0),
+            )
+            if tomar <= 0:
+                continue
+            defen["recursos"][r] -= tomar
+            ata["recursos"][r] = ata["recursos"].get(r, 0) + tomar
+            botin[r] = tomar
+
+    # --- regreso de supervivientes ---
+    for k, c in supervivientes.items():
+        ata["naves"][k] = ata["naves"].get(k, 0) + c
+
+    perd_ata_txt = ", ".join(
+        f"-{n} {NAVES[k]['nombre']}" for k, n in perd_ata.items() if n
+    ) or "ninguna"
+    perd_def_txt = ", ".join(
+        f"-{n} {NAVES[k]['nombre']}" for k, n in perd_def.items() if n
+    ) or "ninguna"
+    botin_txt = ", ".join(
+        f"{int(v)} {r}" for r, v in botin.items() if v >= 1
+    ) or ("nada" if not gana else "nada (almacén lleno o sin recursos)")
+    defensa_txt = f"{poder_defensa(defen)}"
+
+    if gana:
+        txt_ata = (
+            f"⚔ ¡Victoria en [{etiqueta}]! Botín: {botin_txt}. "
+            f"Tus pérdidas: {perd_ata_txt}."
+        )
+        txt_def = (
+            f"💥 ¡Tu planeta [{etiqueta}] fue atacado por "
+            f"{ata.get('nombre', 'un enemigo')} y cayó: perdiste {perd_def_txt}, "
+            f"botín robado: {botin_txt}."
+        )
+    else:
+        txt_ata = (
+            f"☠ Derrota en [{etiqueta}]: la defensa ({defensa_txt} de poder) "
+            f"te repelió. Pérdidas: {perd_ata_txt}."
+        )
+        txt_def = (
+            f"🛡 ¡Repeliste un ataque de {ata.get('nombre', 'un enemigo')} en "
+            f"[{etiqueta}]! Enemigo perdió: {perd_ata_txt}. "
+            f"Tus pérdidas: {perd_def_txt}."
+        )
+    return txt_ata, txt_def
+
+
+def resolver_espionaje(
+    ata: dict[str, Any],
+    defen: dict[str, Any],
+    flota: dict[str, Any],
+    now: int | None = None,
+) -> str:
+    """Informe de espionaje para el atacante. Las sondas supervivientes vuelven."""
+    now = _now() if now is None else now
+    objetivo = flota.get("objetivo")
+    etiqueta = coords_a_str(objetivo) if objetivo else "?"
+    naves = dict(flota.get("naves") or {})
+    for k, c in naves.items():  # las sondas vuelven enteras (misión silenciosa)
+        ata["naves"][k] = ata["naves"].get(k, 0) + c
+    rec = defen["recursos"]
+    pot = poder_defensa(defen) + poder_flota(defen.get("naves") or {})
+    defensas = [
+        f"{EDIFICIOS[k]['nombre']} Nv{v}"
+        for k, v in defen["edificios"].items()
+        if k in EDIFICIOS and EDIFICIOS[k].get("defensa") and v
+    ]
+    naves_def = {
+        k: v for k, v in (defen.get("naves") or {}).items() if v
+    }
+    naves_txt = ", ".join(
+        f"{v}x {NAVES[k]['nombre']}" for k, v in list(naves_def.items())[:5]
+    ) or "ninguna"
+    return (
+        f"🔭 Espionaje de [{etiqueta}] — {defen.get('nombre', '???')} "
+        f"(⭐ {puntos(defen)}): "
+        f"⛏{int(rec.get('metal', 0))} 💎{int(rec.get('cristal', 0))} "
+        f"🧪{int(rec.get('deuterio', 0))} · poder total {pot} · "
+        f"defensas: {', '.join(defensas[:4]) or 'ninguna'} · "
+        f"naves: {naves_txt}"
+    )
 
 
 def _resolver_expedicion(
@@ -1190,8 +1601,17 @@ def puntos(state: dict[str, Any]) -> int:
     return p
 
 
-def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, Any]:
-    """Convierte el estado interno en el JSON que renderiza el XDC."""
+def estado_para_ui(
+    state: dict[str, Any],
+    now: int | None = None,
+    planeta: Any = None,
+    planetas: Any = None,
+) -> dict[str, Any]:
+    """Convierte el estado interno en el JSON que renderiza el XDC.
+
+    `planeta`/`planeta`s: coordenadas propias y lista de planetas conocidos
+    para la vista Galaxia (el bot los aporta desde la base de datos).
+    """
     now = _now() if now is None else now
     settle(state, now)
     ed = state["edificios"]
@@ -1270,6 +1690,7 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
                 k: int(math.ceil(v * f_coste)) for k, v in d["coste"].items()
             },
             "capacidad": d["capacidad"],
+            "poder": d.get("poder", 0),
             "requisitos": d["requisitos"],
             "tiempo_unit": max(
                 1,
@@ -1302,6 +1723,10 @@ def estado_para_ui(state: dict[str, Any], now: int | None = None) -> dict[str, A
             "puntos": puntos(state),
             "viajes": int(state.get("viajes", 0)),
         },
+        "planeta": planeta if planeta is not None else state.get("planeta"),
+        "planetas": list(planetas or []),
+        "poder_defensa": poder_defensa(state),
+        "poder_flota": poder_flota(state.get("naves") or {}),
         "recursos": {
             "metal": round(rec.get("metal", 0), 1),
             "cristal": round(rec.get("cristal", 0), 1),
