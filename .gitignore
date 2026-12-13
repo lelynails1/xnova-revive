@@ -17,3 +17,4 @@ assets/_gen_*.png
 .idea/
 .vscode/
 .DS_Store
+image-search/
