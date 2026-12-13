@@ -44,10 +44,11 @@
 | 🌱 Colonias | **Hasta3 colonias** con la Nave Colonizadora en slots libres: economía propia (minas, colas, almacenes), guarnición de naves por despliegue y defensas propias |
 | 🌙 Luna | Se forma con **10% de probabilidad tras una batalla**; mejora hasta Nv10 desde Galaxia (**+5% de producción por nivel**) |
 | 🤝 Alianzas | `/alianza crear|unirse|salir` o botones en Galaxia: **los aliados no pueden atacarse ni espiarse**, etiqueta en el ranking y roster con puntos |
-| ⚡ Economía | Producción por tiempo real **×60 más rápida que el clásico** (minas iniciales Nv2: metal +1,2/s desde el minuto0), límites de almacén y eficiencia energética |
+| ⚡ Economía | Producción por tiempo real **×30 más rápida que el clásico** (ritmo pausado: minas iniciales Nv2 ≈ +0,6/s de metal), límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
 | ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
-| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking) |
+| 🎨 Interfaz | **Estilo xNova original**: barra superior de recursos en cajas monoespaciadas con planeta y coordenadas, **menú lateral izquierdo** por secciones (Construcción · Ciencia · Flota · Imperio), títulos ámbar, botones verdes de acción y fondo espacial |
+| 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking), `/alianza` |
 
 ## 📖 Guías (todo desde el navegador, sin CLI)
 
