@@ -518,9 +518,38 @@ function renderNaves(){
 }
 
 function renderGalaxia(){
-  var h = '<div class="banner-info"><h3>🌌 Galaxia</h3>' +
+  var h = "";
+  // --- tu luna ---
+  if (S.luna) {
+    var sig = S.luna.siguiente || {};
+    h += '<div class="banner-info"><h3>🌙 Tu luna — Nv' + S.luna.nivel +
+      " (+" + S.luna.bonus + "% producción)</h3>" +
+      "<p>Siguiente nivel: " + fmtN(sig.cristal || 0) + " 💎 " +
+      fmtN(sig.deuterio || 0) + " 🧪</p>" +
+      '<button class="btn" data-act="mejorar_luna">⭐ Mejorar luna</button></div>';
+  } else {
+    h += '<p class="footnote">🌙 Aún no tienes luna: se forma con un10% de ' +
+      "probabilidad tras una batalla en tu planeta.</p>";
+  }
+  // --- tu alianza ---
+  if (S.alianza) {
+    h += '<div class="banner-info"><h3>🤝 Alianza: ' + esc(S.alianza.nombre) +
+      "</h3><p>Tus aliados no pueden atacarte ni espiarte. Gestión: " +
+      "/alianza unirse|salir|info en el chat.</p>" +
+      '<button class="btn" data-act="alianza_salir">Salir de la alianza</button></div>';
+  } else {
+    h += '<div class="banner-info"><h3>🤝 Alianzas</h3>' +
+      "<p>Crea la tuya o únete a otra para no poder ser atacado por ella.</p>" +
+      '<input id="alianzaNombre" placeholder="nombre (3-20)" ' +
+      'style="width:100%;box-sizing:border-box;margin:4px 0">' +
+      '<div style="display:flex;gap:6px">' +
+      '<button class="btn" style="flex:1" data-act="alianza_crear">Crear</button>' +
+      '<button class="btn" style="flex:1" data-act="alianza_unirse">Unirme</button></div></div>';
+  }
+  h += '<div class="banner-info"><h3>🌌 Galaxia</h3>' +
     "<p>Planetario de los imperios conocidos. Conquistar empieza aquí: " +
-    "elige objetivo y lanza el ataque o el espionaje desde Flota.</p></div>";
+    "elige objetivo y lanza la misión desde Flota. 🧹 = campo de restos " +
+    "pendiente de recoger.</p></div>";
   var yo = S.planeta ? (S.planeta.galaxy + ":" + S.planeta.system + ":" + S.planeta.slot) : "";
   var lista = S.planetas || [];
   if (!lista.length) {
@@ -537,11 +566,19 @@ function renderGalaxia(){
         '" data-mode="atacar">⚔ Atacar</button>' +
         '<button class="btn" style="flex:1" data-act="gobj" data-coords="' + c +
         '" data-mode="espionar">🔭 Espionar</button></div>';
+    var extras = [];
+    if (pl.alianza) extras.push("🤝 " + esc(pl.alianza));
+    if (pl.luna) extras.push("🌙 Nv" + pl.luna);
+    if (pl.colonia) extras.push("🌱 de " + esc(pl.dueno || ""));
+    if (pl.restos && (pl.restos.metal || pl.restos.cristal)) {
+      extras.push("🧹 " + fmtN(pl.restos.metal) + "⛏ " + fmtN(pl.restos.cristal) + "💎");
+    }
     return '<div class="fleet" style="flex-wrap:wrap">' +
       '<img src="img/ed_planeta.png" alt="">' +
       '<div class="q-txt" style="flex:1;min-width:140px">' +
       "<b>[" + c + "] " + esc(pl.nombre) + "</b>" +
-      "<span>⭐ " + fmtN(pl.puntos) + " puntos</span></div>" +
+      "<span>⭐ " + fmtN(pl.puntos) + " puntos" +
+      (extras.length ? " · " + extras.join(" · ") : "") + "</span></div>" +
       botones + "</div>";
   }).join("");
   return h;
@@ -556,7 +593,11 @@ function renderFlota(){
     var partes = [];
     for (var k in f.naves) partes.push(f.naves[k] + "× " + k);
     var mision = f.mision === "ataque" ? "⚔ Ataque" :
-      f.mision === "espionaje" ? "🔭 Espionaje" : "🛸 Expedición";
+      f.mision === "espionaje" ? "🔭 Espionaje" :
+      f.mision === "colonizacion" ? "🌱 Colonización" :
+      f.mision === "despliegue" ? "📦 Despliegue" :
+      f.mision === "misiles" ? "🚀 Misiles" :
+      f.mision === "recoleccion" ? "🧹 Recolección" : "🛸 Expedición";
     var dest = f.objetivo ? " → [" + f.objetivo.join(":") + "]" : "";
     h += '<div class="fleet"><img src="img/nv_explorador.png" alt="">' +
       '<div class="q-txt" style="flex:1"><b>' + mision + " #" + f.id + esc(dest) + "</b>" +
@@ -599,6 +640,13 @@ function renderFlota(){
     (seleccion ? "" : " disabled") + ">⚔ Atacar</button>" +
     '<button class="btn" style="flex:1" data-act="espionar"' +
     (seleccion ? "" : " disabled") + ">🔭 Espionar</button></div>";
+  h += '<div style="display:flex;gap:6px;margin-top:6px">' +
+    '<button class="btn" style="flex:1" data-act="desplegar"' +
+    (seleccion ? "" : " disabled") + ">📦 Desplegar</button>" +
+    '<button class="btn" style="flex:1" data-act="misiles"' +
+    (seleccion ? "" : " disabled") + ">🚀 Misiles</button>" +
+    '<button class="btn" style="flex:1" data-act="recolectar"' +
+    (seleccion ? "" : " disabled") + ">🧹 Recoger</button></div>";
   h += '<button class="btn" style="margin-top:6px" data-act="expedicion"' +
     (seleccion ? "" : " disabled") + ">🚀 Lanzar expedición" +
     (seleccion ? " (" + seleccion + " naves)" : "") + "</button>";
@@ -843,6 +891,41 @@ document.addEventListener("click", function(ev){
     });
     render();
     toast("Objetivo [" + objCoords + "] listo: elige naves y misión 🎯", "ok");
+  }
+  else if (act === "desplegar" || act === "misiles" || act === "recolectar") {
+    var inObj2 = $("objcoords");
+    var obj2 = (inObj2 && inObj2.value.trim()) || objCoords;
+    if (!obj2) { toast("Elige un objetivo (g:s:k)", "err"); return; }
+    var sel2 = {}, tot2 = 0;
+    for (var k4 in flotaSel) { if (flotaSel[k4] > 0) { sel2[k4] = flotaSel[k4]; tot2 += flotaSel[k4]; } }
+    if (!tot2) { toast("Selecciona al menos una nave", "err"); return; }
+    var etq2 = act === "desplegar" ? "Despliegue" :
+      act === "misiles" ? "Salva de misiles" : "Recolección";
+    if (accion({accion:act, naves:sel2, objetivo:obj2}, 1000, el)) {
+      flotaSel = {};
+      toast(etq2 + " hacia [" + obj2 + "] lanzado 🎯", "ok");
+      setTimeout(function(){ render(); }, 1200);
+    }
+  }
+  else if (act === "mejorar_luna") {
+    accion({accion:"mejorar_luna"}, 1000, el);
+    setTimeout(function(){ render(); }, 1200);
+  }
+  else if (act === "alianza_crear" || act === "alianza_unirse") {
+    var inAl = $("alianzaNombre");
+    var nomAl = inAl && inAl.value.trim();
+    if (!nomAl) { toast("Escribe un nombre de alianza", "err"); return; }
+    if (accion({accion: act === "alianza_crear" ? "alianza_crear" : "alianza_unirse",
+                nombre: nomAl}, 1000, el)) {
+      toast("Alianza procesada 🤝", "ok");
+      setTimeout(function(){ render(); }, 1200);
+    }
+  }
+  else if (act === "alianza_salir") {
+    if (accion({accion:"alianza_salir"}, 1000, el)) {
+      toast("Has salido de la alianza", "ok");
+      setTimeout(function(){ render(); }, 1200);
+    }
   }
   else if (act === "atacar" || act === "espionar") {
     var inObj = $("objcoords");

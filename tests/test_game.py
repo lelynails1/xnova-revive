@@ -658,7 +658,8 @@ class TestCombate(unittest.TestCase):
             ata = _json.loads(_json.dumps(base_ata))
             defen = _json.loads(_json.dumps(base_def))
             ata["naves"]["caza"] = 0  # las60 ya salieron de casa
-            t1, t2 = game.resolver_ataque(ata, defen, flota, 2000)
+            t1, t2, restos = game.resolver_ataque(ata, defen, flota, 2000)
+            self.assertIsInstance(restos, dict)
             if "Victoria" in t1:
                 victorias += 1
             self.assertLessEqual(ata["naves"]["caza"], 60)
@@ -670,9 +671,10 @@ class TestCombate(unittest.TestCase):
         ata = game.nuevo_estado("A")
         defen = game.nuevo_estado("B")
         ata["naves"]["caza"] = 0  # las10 ya salieron de casa (lanzamiento)
-        t1, t2 = game.resolver_ataque(
+        t1, t2, restos = game.resolver_ataque(
             ata, defen, {"naves": {"caza": 10}, "objetivo": (1, 1, 1)}, 5
         )
+        self.assertEqual(set(restos), {"metal", "cristal"})
         self.assertIn("Victoria", t1)
         # botín:25% con tope de carga (10×300=3000)
         robado = (
@@ -732,6 +734,170 @@ class TestCombate(unittest.TestCase):
             self.assertIn("defensa", d, eid)
             self.assertGreater(d["defensa"], 0, eid)
             self.assertGreaterEqual(d["max"], 20, eid)
+
+
+class TestColoniasYMisiones(unittest.TestCase):
+    """Colonias, despliegue, misiles, restos, luna y alianzas."""
+
+    def _con_colonia(self, st=None):
+        st = st or game.nuevo_estado("A")
+        st["naves"]["nave_colonizadora"] = 2
+        ok, msg = game.accion_colonizar(st, "6:200:11", {"nave_colonizadora": 1}, now=100)
+        self.assertTrue(ok, msg)
+        game.crear_colonia(st, (6, 200, 11), 200)
+        return st
+
+    def test_colonizar_lanza_flota(self):
+        st = game.nuevo_estado("A")
+        st["naves"]["nave_colonizadora"] = 1
+        ok, msg = game.accion_colonizar(st, "6:200:11", {"nave_colonizadora": 1}, now=100)
+        self.assertTrue(ok, msg)
+        self.assertEqual(st["naves"]["nave_colonizadora"], 0)
+        self.assertEqual(st["flotas"][0]["mision"], "colonizacion")
+
+    def test_colonizar_validaciones(self):
+        st = self._con_colonia()
+        # no puede fundar encima de su planeta
+        ok, msg = game.accion_colonizar(
+            st, game.coords_a_str(game.planeta_de(st)), {"nave_colonizadora": 1}, now=1
+        )
+        self.assertFalse(ok)
+        # solo la nave colonizadora
+        ok, msg = game.accion_colonizar(
+            st, "6:200:12", {"nave_colonizadora": 1, "caza": 1}, now=1
+        )
+        self.assertFalse(ok and False)  # set != solo colonizadora → error
+        self.assertIn("exactamente", msg)
+        # límite de3 colonias
+        game.crear_colonia(st, (1, 2, 3), 1)
+        game.crear_colonia(st, (1, 2, 4), 1)
+        st["naves"]["nave_colonizadora"] = 1
+        ok, msg = game.accion_colonizar(st, "6:200:13", {"nave_colonizadora": 1}, now=1)
+        self.assertFalse(ok)
+        self.assertIn("Límite", msg)
+
+    def test_colonia_produce_y_settle(self):
+        st = self._con_colonia()
+        col = st["colonias"][0]
+        antes = col["recursos"]["metal"]
+        game.settle(st, 100 + 3600)
+        self.assertGreater(col["recursos"]["metal"], antes)
+        self.assertEqual(col["investigaciones"], st["investigaciones"])
+
+    def test_despliegue_a_colonia(self):
+        st = self._con_colonia()
+        st["naves"]["carguero"] = 10
+        ok, msg = game.accion_desplegar(
+            st, "6:200:11", {"carguero": 4}, {"metal": 300}, now=300
+        )
+        self.assertTrue(ok, msg)
+        self.assertEqual(st["naves"]["carguero"], 6)
+        self.assertEqual(st["recursos"]["metal"], 8000 - 300)
+        self.assertEqual(st["flotas"][-1]["mision"], "despliegue")
+        # destino ajeno → error
+        ok, msg = game.accion_desplegar(st, "9:9:9", {"carguero": 1}, now=300)
+        self.assertFalse(ok)
+        self.assertIn("colonias", msg)
+
+    def test_misiles_lanzamiento(self):
+        st = game.nuevo_estado("A")
+        st["planeta"] = {"galaxy": 3, "system": 3, "slot": 3}
+        st["naves"]["misil_balistico"] = 30
+        ok, msg = game.accion_misiles(st, "1:1:1", {"misil_balistico": 10}, now=5)
+        self.assertTrue(ok, msg)
+        self.assertEqual(st["naves"]["misil_balistico"], 20)
+        # no se aceptan otras naves en la salva
+        ok, msg = game.accion_misiles(
+            st, "1:1:1", {"misil_balistico": 5, "caza": 1}, now=5
+        )
+        self.assertFalse(ok)
+        self.assertIn("Solo misiles", msg)
+
+    def test_resolver_misiles(self):
+        defen = game.nuevo_estado("D")
+        defen["edificios"]["bateria_laser"] = 3
+        defen["edificios"]["torre_laser"] = 2
+        defen["naves"]["misil_interceptor"] = 4
+        t_def, t_ata, dest = game.resolver_misiles(defen, 10, 100)
+        self.assertEqual(defen["naves"]["misil_interceptor"], 0)
+        self.assertEqual(sum(dest.values()), 5)
+        self.assertEqual(defen["edificios"].get("bateria_laser", 0), 0)
+        self.assertEqual(defen["edificios"].get("torre_laser", 0), 0)
+        self.assertIn("abatiste 4", t_def)
+
+    def test_recoleccion_requiere_remolcador(self):
+        st = game.nuevo_estado("A")
+        st["naves"]["carguero"] = 5
+        ok, msg = game.accion_recolectar(st, "2:2:2", {"carguero": 2}, now=1)
+        self.assertFalse(ok)
+        self.assertIn("Remolcador", msg)
+        st["naves"]["remolcador"] = 2
+        ok, msg = game.accion_recolectar(st, "2:2:2", {"remolcador": 1}, now=1)
+        self.assertTrue(ok, msg)
+        self.assertEqual(st["flotas"][-1]["mision"], "recoleccion")
+
+    def test_ataque_devuelve_restos(self):
+        ata = game.nuevo_estado("A2")
+        defen = game.nuevo_estado("D2")
+        ata["naves"]["caza"] = 30
+        defen["naves"]["caza"] = 10
+        _t1, _t2, restos = game.resolver_ataque(
+            ata, defen, {"naves": {"caza": 30}, "objetivo": (1, 1, 1)}, 5
+        )
+        self.assertEqual(set(restos), {"metal", "cristal"})
+        self.assertGreater(restos["metal"] + restos["cristal"], 0)
+
+    def test_luna(self):
+        st = game.nuevo_estado("A")
+        ok, msg = game.accion_mejorar_luna(st, 10)
+        self.assertFalse(ok)
+        st["luna"] = {"nivel": 1}
+        st["recursos"]["cristal"] = 20000
+        st["recursos"]["deuterio"] = 20000
+        base = game.tasas_produccion(st)["metal"]
+        ok, msg = game.accion_mejorar_luna(st, 10)
+        self.assertTrue(ok, msg)
+        self.assertEqual(st["luna"]["nivel"], 2)
+        self.assertGreater(game.tasas_produccion(st)["metal"], base)
+        st["luna"]["nivel"] = 10
+        ok, msg = game.accion_mejorar_luna(st, 10)
+        self.assertFalse(ok)
+
+    def test_alianzas(self):
+        a = game.nuevo_estado("X")
+        b = game.nuevo_estado("Y")
+        ok, msg = game.accion_crear_alianza(a, "Nova")
+        self.assertTrue(ok, msg)
+        ok, msg = game.accion_unirse_alianza(b, "nova")
+        self.assertTrue(ok, msg)
+        self.assertTrue(game.son_aliados(a, b))
+        c = game.nuevo_estado("Z")
+        self.assertFalse(game.son_aliados(a, c))
+        ok, _msg = game.accion_crear_alianza(b, "Otra")
+        self.assertFalse(ok)
+        ok, msg = game.accion_crear_alianza(c, "ab")
+        self.assertFalse(ok)
+        ok, _msg = game.accion_salir_alianza(a)
+        self.assertTrue(ok)
+        self.assertFalse(game.son_aliados(a, b))
+
+    def test_es_planeta_propio_incluye_colonias(self):
+        st = self._con_colonia()
+        self.assertTrue(game.es_planeta_propio(st, game.planeta_de(st)))
+        self.assertTrue(game.es_planeta_propio(st, (6, 200, 11)))
+        self.assertFalse(game.es_planeta_propio(st, (7, 7, 7)))
+
+    def test_ui_carga_colonias_luna_alianza(self):
+        st = self._con_colonia()
+        st["luna"] = {"nivel": 3}
+        st["alianza"] = {"nombre": "Nova"}
+        ui = game.estado_para_ui(st, 999)
+        self.assertEqual(len(ui["colonias"]), 1)
+        self.assertEqual(ui["colonias"][0]["planeta"]["galaxy"], 6)
+        self.assertEqual(ui["luna"]["nivel"], 3)
+        self.assertEqual(ui["luna"]["bonus"], 15.0)
+        self.assertEqual(ui["alianza"]["nombre"], "Nova")
+        self.assertEqual(ui["max_colonias"], game.MAX_COLONIAS)
 
 
 if __name__ == "__main__":

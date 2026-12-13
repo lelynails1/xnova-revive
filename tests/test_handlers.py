@@ -681,5 +681,166 @@ class TestCombatePlanetario(Base):
         self.assertEqual(self._estado(7)["flotas"], [])
 
 
+class TestMisionesImperio(Base):
+    """Colonias, misiles, restos y alianzas end-to-end con el RPC falso."""
+
+    def _start(self, chat_id: int) -> int:
+        msg = SimpleNamespace(
+            chat_id=chat_id, text="/start", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_start(1, msg)
+        return self.rpc.xdc_ids[-1]
+
+    def _estado(self, chat_id: int) -> dict:
+        return self.store.get_jugador(self.k(chat_id))["estado"]
+
+    def _dar(self, chat_id: int, **naves) -> None:
+        j = self.store.get_jugador(self.k(chat_id))
+        j["estado"]["naves"].update(naves)
+        self.store.guardar_estado(self.k(chat_id), j["estado"])
+
+    def _llegada(self, chat_id: int) -> None:
+        """Fuerza la llegada de todas las flotas y latimos el tick."""
+        j = self.store.get_jugador(self.k(chat_id))
+        for f in j["estado"].get("flotas") or []:
+            f["fin"] = 1
+        self.store.guardar_estado(self.k(chat_id), j["estado"])
+        self.bot.tick_periodico()
+
+    def _slot_libre(self) -> str:
+        for cand in ("8:400:12", "8:400:13", "8:400:14", "2:500:15"):
+            g, s_, k = (int(x) for x in cand.split(":"))
+            if self.bot._coords_libres((g, s_, k)):
+                return cand
+        raise AssertionError("sin slot libre")
+
+    def test_comando_alianza_crear_unirse_info(self):
+        self._start(7)
+        self._start(99)
+        msg = SimpleNamespace(
+            chat_id=7, text="/alianza crear Nova", sender=self.rpc.contacto,
+            view_type="Text",
+        )
+        self.bot.cmd_alianza(1, msg)
+        self.assertEqual(self._estado(7)["alianza"]["nombre"], "Nova")
+        self.assertTrue(any("Nova" in t for t in self.rpc.textos(7)))
+        msg99 = SimpleNamespace(
+            chat_id=99, text="/alianza unirse Nova", sender=self.rpc.contacto,
+            view_type="Text",
+        )
+        self.bot.cmd_alianza(1, msg99)
+        self.assertEqual(self._estado(99)["alianza"]["nombre"], "Nova")
+        # info
+        msg_info = SimpleNamespace(
+            chat_id=7, text="/alianza", sender=self.rpc.contacto, view_type="Text"
+        )
+        self.bot.cmd_alianza(1, msg_info)
+        ultimo = self.rpc.textos(7)[-1]
+        self.assertIn("2 miembro", ultimo)
+
+    def test_ataque_a_aliado_bloqueado(self):
+        self._start(7)
+        self._start(99)
+        for cid in (7, 99):
+            j = self.store.get_jugador(self.k(cid))
+            j["estado"]["alianza"] = {"nombre": "Nova"}
+            self.store.guardar_estado(self.k(cid), j["estado"])
+        coords = self._estado(99)["planeta"]
+        objetivo = f"{coords['galaxy']}:{coords['system']}:{coords['slot']}"
+        self._dar(7, caza=10)
+        msg_a = None
+        for mid in reversed(self.rpc.xdc_ids):
+            if self.rpc.mensajes[mid].chat_id == 7:
+                msg_a = mid
+                break
+        self.rpc.simular_accion_xdc(
+            msg_a, {"accion": "atacar", "objetivo": objetivo, "naves": {"caza": 3}}
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        upd = self.rpc.ultima_actualizacion(msg_a)
+        textos = " ".join(upd["payload"]["avisos"])
+        self.assertIn("aliado", textos)
+        self.assertEqual(self._estado(7)["flotas"], [])
+
+    def test_colonia_despliegue_end_to_end(self):
+        msg_a = self._start(7)
+        self._start(99)
+        objetivo = self._slot_libre()
+        self._dar(7, nave_colonizadora=2, carguero=8)
+        self.rpc.simular_accion_xdc(
+            msg_a, {"accion": "colonizar", "objetivo": objetivo, "naves": {"nave_colonizadora": 1}}
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        st = self._estado(7)
+        self.assertEqual(st["flotas"][0]["mision"], "colonizacion")
+        self.assertEqual(st["naves"]["nave_colonizadora"], 1)
+        self._llegada(7)
+        st = self._estado(7)
+        self.assertEqual(len(st["colonias"]), 1)
+        avisos = " ".join(
+            self.rpc.ultima_actualizacion(msg_a)["payload"]["avisos"]
+        )
+        self.assertIn("Colonia fundada", avisos)
+        # despliegue de naves + recursos a la colonia
+        self.rpc.simular_accion_xdc(
+            msg_a,
+            {"accion": "desplegar", "objetivo": objetivo,
+             "naves": {"carguero": 4}, "recursos": {"metal": 500}},
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        st = self._estado(7)
+        self.assertEqual(st["flotas"][-1]["mision"], "despliegue")
+        self._llegada(7)
+        st = self._estado(7)
+        col = st["colonias"][0]
+        self.assertEqual(col["naves"].get("carguero"), 4)
+        self.assertGreaterEqual(col["recursos"]["metal"], 4500)
+
+    def test_misiles_end_to_end(self):
+        msg_a = self._start(7)
+        self._start(99)
+        coords = self._estado(99)["planeta"]
+        objetivo = f"{coords['galaxy']}:{coords['system']}:{coords['slot']}"
+        # defensa del rival
+        jdef = self.store.get_jugador(self.k(99))
+        jdef["estado"]["edificios"]["bateria_laser"] = 2
+        jdef["estado"]["naves"]["misil_interceptor"] = 1
+        self.store.guardar_estado(self.k(99), jdef["estado"])
+        self._dar(7, misil_balistico=20)
+        self.rpc.simular_accion_xdc(
+            msg_a, {"accion": "misiles", "objetivo": objetivo, "naves": {"misil_balistico": 8}}
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        self._llegada(7)
+        jdef = self.store.get_jugador(self.k(99))
+        #1 interceptor abate1,7 impactan → batería (2) destruida y sobran
+        self.assertEqual(jdef["estado"]["edificios"].get("bateria_laser", 0), 0)
+        self.assertEqual(jdef["estado"]["naves"].get("misil_interceptor", 0), 0)
+        self.assertTrue(any("abatiste" in a for a in jdef["estado"].get("avisos") or []))
+        self.assertEqual(self._estado(7)["naves"]["misil_balistico"], 12)
+
+    def test_recoleccion_end_to_end(self):
+        msg_a = self._start(7)
+        self._start(99)
+        coords = self._estado(99)["planeta"]
+        objetivo = f"{coords['galaxy']}:{coords['system']}:{coords['slot']}"
+        self.store.sumar_restos(objetivo, 1200, 600)
+        self._dar(7, remolcador=3)
+        metal_antes = self._estado(7)["recursos"]["metal"]
+        self.rpc.simular_accion_xdc(
+            msg_a, {"accion": "recolectar", "objetivo": objetivo, "naves": {"remolcador": 2}}
+        )
+        self.bot.on_webxdc_update(1, msg_a)
+        self._llegada(7)
+        st = self._estado(7)
+        self.assertGreater(st["recursos"]["metal"], metal_antes)
+        restos = self.store.leer_restos(objetivo)
+        self.assertLess(restos["metal"], 1200)
+        avisos = " ".join(
+            self.rpc.ultima_actualizacion(msg_a)["payload"]["avisos"]
+        )
+        self.assertIn("Recolección", avisos)
+
+
 if __name__ == "__main__":
     unittest.main()

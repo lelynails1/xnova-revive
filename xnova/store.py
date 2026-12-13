@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS actualizaciones (
 );
 CREATE INDEX IF NOT EXISTS idx_actualizaciones_inst
     ON actualizaciones(instclave, id);
+CREATE TABLE IF NOT EXISTS restos (
+    coords  TEXT PRIMARY KEY,
+    metal   REAL NOT NULL DEFAULT 0,
+    cristal REAL NOT NULL DEFAULT 0
+);
 """
 
 
@@ -196,6 +201,60 @@ class Store:
             self._conn.execute(
                 "DELETE FROM actualizaciones WHERE id = ?", (update_id,)
             )
+
+    # -- restos de batalla -------------------------------------------------
+
+    @staticmethod
+    def _coords_txt(coords: Any) -> str:
+        if isinstance(coords, (list, tuple)):
+            return f"{coords[0]}:{coords[1]}:{coords[2]}"
+        return str(coords)
+
+    def sumar_restos(self, coords: Any, metal: float, cristal: float) -> None:
+        """Acumula un campo de restos en las coordenadas de una batalla."""
+        k = self._coords_txt(coords)
+        with self._lock, self._conn:
+            self._conn.execute(
+                """INSERT INTO restos (coords, metal, cristal) VALUES (?, ?, ?)
+                   ON CONFLICT(coords) DO UPDATE SET
+                     metal = metal + excluded.metal,
+                     cristal = cristal + excluded.cristal""",
+                (k, float(metal), float(cristal)),
+            )
+
+    def leer_restos(self, coords: Any) -> dict[str, float]:
+        k = self._coords_txt(coords)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT metal, cristal FROM restos WHERE coords = ?", (k,)
+            ).fetchone()
+        if not row:
+            return {"metal": 0.0, "cristal": 0.0}
+        return {"metal": float(row["metal"]), "cristal": float(row["cristal"])}
+
+    def restar_restos(self, coords: Any, metal: float, cristal: float) -> None:
+        k = self._coords_txt(coords)
+        with self._lock, self._conn:
+            self._conn.execute(
+                """UPDATE restos SET metal = metal - ?, cristal = cristal - ?
+                   WHERE coords = ?""",
+                (float(metal), float(cristal), k),
+            )
+            self._conn.execute(
+                "DELETE FROM restos WHERE metal <= 0 AND cristal <= 0", ()
+            )
+
+    def mapa_restos(self) -> dict[str, dict[str, float]]:
+        """Todos los campos de restos, para la vista Galaxia."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT coords, metal, cristal FROM restos"
+            ).fetchall()
+        return {
+            r["coords"]: {"metal": float(r["metal"]), "cristal": float(r["cristal"])}
+            for r in rows
+            if float(r["metal"]) > 0 or float(r["cristal"]) > 0
+        }
 
     def close(self) -> None:
         with self._lock:

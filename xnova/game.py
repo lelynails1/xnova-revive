@@ -519,6 +519,33 @@ NAVES: dict[str, dict[str, Any]] = {
         "requisitos": {"astillero": 8, "puerto_espacial": 5, "tecnologia_blindaje": 4},
         "escudo": 0.15,
     },
+    "nave_colonizadora": {
+        "nombre": "Nave Colonizadora",
+        "icono": "img/nv_colonizadora.png",
+        "desc": "Funda una colonia en un slot libre de la galaxia (máx.3).",
+        "coste": {"metal": 10000, "cristal": 20000, "deuterio": 10000},
+        "capacidad": 7500,
+        "poder": 10,
+        "requisitos": {"astillero": 4, "puerto_espacial": 2, "tecnologia_navegacion": 2},
+    },
+    "misil_balistico": {
+        "nombre": "Misil Balístico",
+        "icono": "img/nv_misil_balistico.png",
+        "desc": "Cada uno destruye1 nivel de defensa al impactar (los interceptores los abaten1:1).",
+        "coste": {"metal": 40, "cristal": 40, "deuterio": 0},
+        "capacidad": 0,
+        "poder": 0,
+        "requisitos": {"astillero": 2},
+    },
+    "misil_interceptor": {
+        "nombre": "Misil Interceptor",
+        "icono": "img/nv_misil_interceptor.png",
+        "desc": "Defensa planetaria: abate1 misil balístico enemigo por cada interceptor.",
+        "coste": {"metal": 80, "cristal": 80, "deuterio": 0},
+        "capacidad": 0,
+        "poder": 0,
+        "requisitos": {"astillero": 3},
+    },
 }
 
 # Producción por hora con nivel L: k * L * 1.1**L  (clásico xNova/OGame).
@@ -539,7 +566,15 @@ DURACION_MISION = {
     "expedicion": (1800.0, 900.0),
     "ataque": (1200.0, 600.0),
     "espionaje": (600.0, 300.0),
+    "colonizacion": (2400.0, 1200.0),
+    "despliegue": (900.0, 450.0),
+    "misiles": (1500.0, 750.0),
+    "recoleccion": (1200.0, 600.0),
 }
+# Colonias máximas por imperio.
+MAX_COLONIAS = 3
+# Naves con capacidad de recoger restos de batalla.
+RECOLECTORES = {"remolcador"}
 # Naves capaces de espiar (sondas).
 SONDAS = {"explorador", "dron", "satelite_espejo", "explorador_profundo"}
 ALMACEN_BASE = 10000
@@ -634,6 +669,13 @@ def nuevo_estado(nombre: str = "Comandante") -> dict[str, Any]:
         # Planeta propio con coordenadas únicas [galaxia:sistema:slot].
         # El bot lo reasigna con `coordenada_libre` al crear el imperio.
         "planeta": {"galaxy": 1, "system": 1, "slot": 1},
+        # Colonias fundadas (máx. MAX_COLONIAS): planetas ligeros con
+        # recursos/edificios/colas propios y guarnición de naves.
+        "colonias": [],
+        # Luna: se forma con probabilidad tras una batalla en el planeta.
+        "luna": None,
+        # Alianza: {"nombre": str} — creada/unida por comando /alianza.
+        "alianza": None,
         "recursos": dict(CREACION_RECURSOS),
         # Imperio inicial con producción real desde el minuto0:
         # minas Nv2 + sintetizador Nv2 + planta solar Nv1.
@@ -703,6 +745,23 @@ def coordenada_libre(usadas: set[tuple[int, int, int]], semilla: int = 0) -> tup
         if (g, s_, k) not in usadas:
             return (g, s_, k)
     return (9, 500, 15)
+
+
+def es_planeta_propio(state: dict[str, Any], coords: tuple[int, int, int]) -> bool:
+    """¿Las coordenadas son el planeta madre o una colonia del imperio?"""
+    if coords == planeta_de(state):
+        return True
+    return encontrar_colonia(state, coords) is not None
+
+
+def encontrar_colonia(
+    state: dict[str, Any], coords: tuple[int, int, int]
+) -> dict[str, Any] | None:
+    for col in state.get("colonias") or []:
+        pl = col.get("planeta") or {}
+        if (pl.get("galaxy"), pl.get("system"), pl.get("slot")) == coords:
+            return col
+    return None
 
 
 def poder_flota(naves: dict[str, int]) -> int:
@@ -784,6 +843,16 @@ def settle(state: dict[str, Any], now: int | None = None) -> list[str]:
             _programar_siguiente_nave(state, queue, now)
     state["cola_naves"] = queue
 
+    # Colonias: cada una se liquida como un planeta propio (recursos y
+    # colas); sus avisos se fusionan en el imperio para que el XDC los muestre.
+    for col in state.get("colonias") or []:
+        antes = len(col.get("avisos") or [])
+        settle(col, now)
+        nuevos = (col.get("avisos") or [])[antes:]
+        if nuevos:
+            state.setdefault("avisos", []).extend(nuevos)
+            col["avisos"] = []
+
     # Flotas: llegada a casa
     flotas = state.get("flotas") or []
     llegadas = [
@@ -815,11 +884,13 @@ def _devengar_produccion(state: dict[str, Any], dt: int) -> None:
 
     bonus_laser = 1 + 0.04 * inv.get("tecnologia_laser", 0)
     energia = energia_actual(state)
+    lun = bonus_luna(state)
 
     tasas = {
         r: _produccion_base(ed.get(_PRODUCION_EDIFICIO[r], 0), _PROD_K[r])
         * bonus_laser
         * energia["factor"]
+        * lun
         for r in RECURSOS
     }
     almacenes = {
@@ -850,13 +921,21 @@ def energia_actual(state: dict[str, Any]) -> dict[str, float]:
     return {"producida": round(solar, 1), "usada": round(consumo, 1), "factor": factor}
 
 
+def bonus_luna(state: dict[str, Any]) -> float:
+    """Multiplicador de producción por la luna (+5% por nivel)."""
+    luna = state.get("luna") or {}
+    return 1 + 0.05 * int(luna.get("nivel") or 0)
+
+
 def tasas_produccion(state: dict[str, Any]) -> dict[str, float]:
     ed = state["edificios"]
     inv = state["investigaciones"]
     bonus_laser = 1 + 0.04 * inv.get("tecnologia_laser", 0)
     ef = energia_actual(state)["factor"]
+    lun = bonus_luna(state)
     return {
-        r: _produccion_base(ed.get(_PRODUCION_EDIFICIO[r], 0), _PROD_K[r]) * bonus_laser * ef
+        r: _produccion_base(ed.get(_PRODUCION_EDIFICIO[r], 0), _PROD_K[r])
+        * bonus_laser * ef * lun
         for r in RECURSOS
     }
 
@@ -1284,7 +1363,7 @@ def accion_atacar(
     coords = parsear_coords(objetivo)
     if coords is None:
         return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
-    if coords == planeta_de(state):
+    if es_planeta_propio(state, coords):
         return False, "No puedes atacar tu propio planeta"
     ok, sel = _seleccionar_naves(state, naves)
     if not ok:
@@ -1309,7 +1388,7 @@ def accion_espionar(
     coords = parsear_coords(objetivo)
     if coords is None:
         return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
-    if coords == planeta_de(state):
+    if es_planeta_propio(state, coords):
         return False, "No puedes espiar tu propio planeta"
     ok, sel = _seleccionar_naves(state, naves)
     if not ok:
@@ -1400,6 +1479,18 @@ def resolver_ataque(
     for k, c in supervivientes.items():
         ata["naves"][k] = ata["naves"].get(k, 0) + c
 
+    # --- restos de batalla: 50% del metal/cristal de las naves destruidas
+    # (campo en las coordenadas de la batalla; lo recolecta un remolcador
+    # con la misión «recoleccion») ---
+    restos_crudos = {"metal": 0.0, "cristal": 0.0}
+    for perdidos in (perd_ata, perd_def):
+        for k, n in perdidos.items():
+            if n:
+                c = NAVES[k]["coste"]
+                restos_crudos["metal"] += c.get("metal", 0) * n * 0.5
+                restos_crudos["cristal"] += c.get("cristal", 0) * n * 0.5
+    restos = {"metal": int(restos_crudos["metal"]), "cristal": int(restos_crudos["cristal"])}
+
     perd_ata_txt = ", ".join(
         f"-{n} {NAVES[k]['nombre']}" for k, n in perd_ata.items() if n
     ) or "ninguna"
@@ -1431,7 +1522,7 @@ def resolver_ataque(
             f"[{etiqueta}]! Enemigo perdió: {perd_ata_txt}. "
             f"Tus pérdidas: {perd_def_txt}."
         )
-    return txt_ata, txt_def
+    return txt_ata, txt_def, restos
 
 
 def resolver_espionaje(
@@ -1468,6 +1559,374 @@ def resolver_espionaje(
         f"defensas: {', '.join(defensas[:4]) or 'ninguna'} · "
         f"naves: {naves_txt}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Colonias, luna, misiles, restos y alianzas
+# ---------------------------------------------------------------------------
+
+
+def coste_luna(nivel: int) -> dict[str, int]:
+    """Coste de la luna del nivel `nivel` → `nivel + 1`."""
+    return {
+        "cristal": int(3000 * (1.7 ** nivel)),
+        "deuterio": int(1500 * (1.7 ** nivel)),
+    }
+
+
+def accion_mejorar_luna(state: dict[str, Any], now: int | None = None) -> tuple[bool, str]:
+    now = _now() if now is None else now
+    settle(state, now)
+    luna = state.get("luna")
+    if not luna:
+        return False, "Aún no tienes luna: se forma con un10% de probabilidad tras una batalla"
+    nivel = int(luna.get("nivel") or 0)
+    if nivel >= 10:
+        return False, "La luna ya está en el nivel máximo (10)"
+    coste = coste_luna(nivel)
+    for r, v in coste.items():
+        if state["recursos"].get(r, 0) < v:
+            return False, f"Requiere {v} {r}"
+    for r, v in coste.items():
+        state["recursos"][r] -= v
+    luna["nivel"] = nivel + 1
+    return (
+        True,
+        f"Luna mejorada a Nv{nivel + 1} (+{5 * (nivel + 1)}% de producción)",
+    )
+
+
+def accion_colonizar(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Lanza una Nave Colonizadora a un slot libre (la colonia se funde al llegar)."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    if es_planeta_propio(state, coords):
+        return False, "Ya posees un planeta en esas coordenadas"
+    if len(state.get("colonias") or []) >= MAX_COLONIAS:
+        return False, f"Límite de {MAX_COLONIAS} colonias alcanzado"
+    if not isinstance(naves, dict) or set(naves) != {"nave_colonizadora"}:
+        return False, "Envía exactamente1 Nave Colonizadora (nada más)"
+    try:
+        cant = int(naves.get("nave_colonizadora") or 0)
+    except (TypeError, ValueError):
+        return False, "Cantidad no válida"
+    if cant != 1:
+        return False, "Envía exactamente1 Nave Colonizadora"
+    if state["naves"].get("nave_colonizadora", 0) < 1:
+        return False, "No tienes Naves Colonizadoras (astillero)"
+    state["naves"]["nave_colonizadora"] -= 1
+    dur = _dur_mision(state, "colonizacion")
+    fleet_id = int(state.get("next_fleet_id", 1))
+    state["next_fleet_id"] = fleet_id + 1
+    state.setdefault("flotas", []).append(
+        {
+            "id": fleet_id,
+            "naves": {"nave_colonizadora": 1},
+            "inicio": now,
+            "fin": now + dur,
+            "dur": dur,
+            "estado": "ida",
+            "mision": "colonizacion",
+            "objetivo": coords,
+        }
+    )
+    return True, f"Colonización #{fleet_id} → [{coords_a_str(coords)}] en {dur}s"
+
+
+def crear_colonia(
+    state: dict[str, Any], coords: tuple[int, int, int], ahora: int | None = None
+) -> dict[str, Any]:
+    """Funda una colonia (planeta ligero con economía propia) en el imperio."""
+    ahora = _now() if ahora is None else ahora
+    col = {
+        "planeta": {"galaxy": coords[0], "system": coords[1], "slot": coords[2]},
+        "nombre": f"Colonia {coords[0]}:{coords[1]}:{coords[2]}",
+        "creado": ahora,
+        "tick": ahora,
+        "recursos": {"metal": 4000.0, "cristal": 2000.0, "deuterio": 1000.0},
+        "edificios": {
+            "planta_solar": 1,
+            "mina_metal": 1,
+            "mina_crystal": 1,
+            "mina_deuterio": 1,
+        },
+        "investigaciones": dict(state.get("investigaciones") or {}),
+        "cola_edificio": [],
+        "cola_investigacion": None,
+        "cola_naves": [],
+        "naves": {},
+        "flotas": [],
+        "luna": None,
+        "avisos": [],
+    }
+    state.setdefault("colonias", []).append(col)
+    return col
+
+
+def accion_desplegar(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    recursos: Any = None,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Despliega naves (y recursos) de la capital a una de tus colonias."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    col = encontrar_colonia(state, coords)
+    if col is None:
+        return False, "El despliegue solo va a tus colonias (véelas en Galaxia)"
+    ok, sel = _seleccionar_naves(state, naves)
+    if not ok:
+        return False, str(sel)
+    extraido: dict[str, float] = {}
+    if recursos:
+        if not isinstance(recursos, dict):
+            return False, "Recursos no válidos"
+        almacenes = {
+            "metal": col["edificios"].get("almacen_metal", 0),
+            "cristal": col["edificios"].get("almacen_cristal", 0),
+            "deuterio": col["edificios"].get("almacen_deuterio", 0),
+        }
+        for r, v in recursos.items():
+            if r not in RECURSOS:
+                return False, "Recurso desconocido"
+            try:
+                cant = float(v)
+            except (TypeError, ValueError):
+                return False, "Cantidad no válida"
+            if cant <= 0:
+                continue
+            if state["recursos"].get(r, 0) < cant:
+                return False, f"No tienes suficiente {r}"
+            libre = capacidad(r, almacenes[r]) - col["recursos"].get(r, 0)
+            if cant > libre:
+                return False, f"La colonia no tiene espacio para {int(cant)} {r}"
+            extraido[r] = cant
+    for k, c in sel.items():
+        state["naves"][k] -= c
+    for r, v in extraido.items():
+        state["recursos"][r] -= v
+    dur = _dur_mision(state, "despliegue")
+    fleet_id = int(state.get("next_fleet_id", 1))
+    state["next_fleet_id"] = fleet_id + 1
+    state.setdefault("flotas", []).append(
+        {
+            "id": fleet_id,
+            "naves": sel,
+            "recursos": extraido,
+            "inicio": now,
+            "fin": now + dur,
+            "dur": dur,
+            "estado": "ida",
+            "mision": "despliegue",
+            "objetivo": coords,
+        }
+    )
+    return (
+        True,
+        f"Despliegue #{fleet_id} → [{coords_a_str(coords)}] en {dur}s: "
+        f"{_resumen_naves(sel)}"
+        + (f" + {', '.join(f'{int(v)} {r}' for r, v in extraido.items())}" if extraido else ""),
+    )
+
+
+def accion_misiles(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Lanza misiles balísticos a las defensas de otro planeta."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    if es_planeta_propio(state, coords):
+        return False, "No puedes misilear tu propio planeta"
+    if not isinstance(naves, dict) or not naves:
+        return False, "Selecciona misiles balísticos"
+    if set(naves) != {"misil_balistico"}:
+        return False, "Solo misiles balísticos en esta misión"
+    try:
+        cant = int(naves.get("misil_balistico") or 0)
+    except (TypeError, ValueError):
+        return False, "Cantidad no válida"
+    if cant <= 0:
+        return False, "Selecciona al menos1 misil"
+    if state["naves"].get("misil_balistico", 0) < cant:
+        return False, "No tienes suficientes Misiles Balísticos"
+    state["naves"]["misil_balistico"] -= cant
+    dur = _dur_mision(state, "misiles")
+    fleet_id = int(state.get("next_fleet_id", 1))
+    state["next_fleet_id"] = fleet_id + 1
+    state.setdefault("flotas", []).append(
+        {
+            "id": fleet_id,
+            "naves": {"misil_balistico": cant},
+            "inicio": now,
+            "fin": now + dur,
+            "dur": dur,
+            "estado": "ida",
+            "mision": "misiles",
+            "objetivo": coords,
+        }
+    )
+    return True, f"Salva de misiles #{fleet_id} → [{coords_a_str(coords)}] en {dur}s: {cant} balísticos"
+
+
+def accion_recolectar(
+    state: dict[str, Any],
+    objetivo: Any,
+    naves: Any,
+    now: int | None = None,
+) -> tuple[bool, str]:
+    """Envía remolcadores a recoger el campo de restos de unas coordenadas."""
+    now = _now() if now is None else now
+    settle(state, now)
+    coords = parsear_coords(objetivo)
+    if coords is None:
+        return False, "Coordenadas no válidas (formato galaxia:sistema:slot)"
+    ok, sel = _seleccionar_naves(state, naves)
+    if not ok:
+        return False, str(sel)
+    if not (set(sel) & RECOLECTORES):
+        return False, "Envía al menos un Remolcador para recoger restos"
+    dur = _dur_mision(state, "recoleccion")
+    fleet_id = int(state.get("next_fleet_id", 1))
+    state["next_fleet_id"] = fleet_id + 1
+    state.setdefault("flotas", []).append(
+        {
+            "id": fleet_id,
+            "naves": sel,
+            "inicio": now,
+            "fin": now + dur,
+            "dur": dur,
+            "estado": "ida",
+            "mision": "recoleccion",
+            "objetivo": coords,
+        }
+    )
+    return True, f"Recolección #{fleet_id} → [{coords_a_str(coords)}] en {dur}s"
+
+
+def resolver_misiles(
+    defensor: dict[str, Any],
+    misiles: int,
+    ahora: int | None = None,
+) -> tuple[str, str, dict[str, int]]:
+    """Impacto de una salva de misiles balísticos.
+
+    Los interceptores del defensor abaten misiles1:1; cada balístico
+    superviviente destruye1 nivel de defensa (por orden alfabético).
+    Devuelve (texto_defensor, texto_atacante, destruidos).
+    """
+    ahora = _now() if ahora is None else ahora
+    misiles = int(misiles)
+    naves_def = defensor.setdefault("naves", {})
+    interceptores = int(naves_def.get("misil_interceptor", 0))
+    abatidos = min(interceptores, misiles)
+    if abatidos:
+        naves_def["misil_interceptor"] = interceptores - abatidos
+    restantes = misiles - abatidos
+
+    destruidos: dict[str, int] = {}
+    if restantes > 0:
+        for eid in sorted(
+            k for k in EDIFICIOS if EDIFICIOS[k].get("defensa")
+        ):
+            while restantes > 0 and defensor["edificios"].get(eid, 0) > 0:
+                defensor["edificios"][eid] -= 1
+                restantes -= 1
+                destruidos[eid] = destruidos.get(eid, 0) + 1
+                if defensor["edificios"][eid] <= 0:
+                    defensor["edificios"].pop(eid, None)
+
+    etq_txt = ", ".join(
+        f"{n}× {EDIFICIOS[k]['nombre']}" for k, n in destruidos.items()
+    ) or "ninguna"
+    if destruidos:
+        txt_def = (
+            f"🚀 Salva enemiga impactó: abatiste {abatidos} misiles, "
+            f"perdiste defensas: {etq_txt}."
+        )
+        txt_ata = (
+            f"🚀 Misiles impactaron: {abatidos} abatidos por interceptores, "
+            f"destruido: {etq_txt}."
+        )
+    else:
+        txt_def = (
+            f"🚀 Salva enemiga: abatiste {abatidos} misiles."
+            if abatidos
+            else "🚀 Salva enemiga sin efecto (sin interceptores ni defensas que alcanzar)."
+        )
+        txt_ata = (
+            f"🚀 Misiles sin efecto: {abatidos} abatidos y el resto no encontró defensas."
+            if abatidos
+            else "🚀 Misiles sin efecto: el objetivo no tenía defensas."
+        )
+    return txt_def, txt_ata, destruidos
+
+
+# ---------------------------------------------------------------------------
+# Alianzas
+# ---------------------------------------------------------------------------
+
+
+def nombre_alianza_valido(nombre: Any) -> str | None:
+    """Normaliza y valida un nombre de alianza (3-20 alfanuméricos)."""
+    limpio = " ".join(str(nombre or "").strip().split())
+    if not (3 <= len(limpio) <= 20):
+        return None
+    if not limpio.replace(" ", "").isalnum():
+        return None
+    return limpio
+
+
+def accion_crear_alianza(state: dict[str, Any], nombre: Any) -> tuple[bool, str]:
+    limpio = nombre_alianza_valido(nombre)
+    if not limpio:
+        return False, "Nombre no válido:3-20 caracteres alfanuméricos"
+    if state.get("alianza"):
+        return False, f"Ya perteneces a {state['alianza']['nombre']}; sal con /alianza salir"
+    state["alianza"] = {"nombre": limpio}
+    return True, f"Alianza {limpio} creada 🤝"
+
+
+def accion_unirse_alianza(state: dict[str, Any], nombre: Any) -> tuple[bool, str]:
+    limpio = nombre_alianza_valido(nombre)
+    if not limpio:
+        return False, "Nombre no válido:3-20 caracteres alfanuméricos"
+    if state.get("alianza"):
+        return False, f"Ya perteneces a {state['alianza']['nombre']}; sal con /alianza salir"
+    state["alianza"] = {"nombre": limpio}
+    return True, f"Te has unido a {limpio} 🤝"
+
+
+def accion_salir_alianza(state: dict[str, Any]) -> tuple[bool, str]:
+    if not state.get("alianza"):
+        return False, "No perteneces a ninguna alianza"
+    nombre = state["alianza"]["nombre"]
+    state["alianza"] = None
+    return True, f"Has salido de {nombre}"
+
+
+def son_aliados(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    na = (a.get("alianza") or {}).get("nombre")
+    nb = (b.get("alianza") or {}).get("nombre")
+    return bool(na) and bool(nb) and na.casefold() == nb.casefold()
 
 
 def _resolver_expedicion(
@@ -1598,6 +2057,14 @@ def puntos(state: dict[str, Any]) -> int:
     p = sum(state["edificios"].values())
     p += 2 * sum(state["investigaciones"].values())
     p += sum(state["naves"].values()) // 10
+    # Imperio expandido: colonias, guarniciones y luna.
+    for col in state.get("colonias") or []:
+        p += sum(col.get("edificios", {}).values())
+        p += sum(col.get("naves", {}).values()) // 10
+        p += int((col.get("luna") or {}).get("nivel") or 0) * 2
+    luna = state.get("luna")
+    if luna:
+        p += int(luna.get("nivel") or 0) * 2
     return p
 
 
@@ -1727,6 +2194,32 @@ def estado_para_ui(
         "planetas": list(planetas or []),
         "poder_defensa": poder_defensa(state),
         "poder_flota": poder_flota(state.get("naves") or {}),
+        "colonias": [
+            {
+                "planeta": col.get("planeta"),
+                "nombre": col.get("nombre", "Colonia"),
+                "recursos": {
+                    r: round(col.get("recursos", {}).get(r, 0), 1)
+                    for r in RECURSOS
+                },
+                "edificios": dict(col.get("edificios") or {}),
+                "naves": int(sum((col.get("naves") or {}).values())),
+                "cola": len(col.get("cola_edificio") or []),
+                "luna": (col.get("luna") or {}).get("nivel"),
+            }
+            for col in state.get("colonias") or []
+        ],
+        "max_colonias": MAX_COLONIAS,
+        "luna": (
+            {
+                "nivel": int((state.get("luna") or {}).get("nivel") or 0),
+                "bonus": round((bonus_luna(state) - 1) * 100, 1),
+                "siguiente": coste_luna(int((state.get("luna") or {}).get("nivel") or 0)),
+            }
+            if state.get("luna")
+            else None
+        ),
+        "alianza": state.get("alianza"),
         "recursos": {
             "metal": round(rec.get("metal", 0), 1),
             "cristal": round(rec.get("cristal", 0), 1),
@@ -1760,6 +2253,25 @@ def resumen_texto(state: dict[str, Any], now: int | None = None) -> str:
     lineas = [
         f"🌍 Estado de tu imperio — {state.get('nombre', 'Comandante')}",
         f"⭐ Puntos: {puntos(state)}",
+        *(
+            [f"🌙 Luna: Nv{state['luna']['nivel']} (+{round((bonus_luna(state) - 1) * 100)}% producción)"]
+            if state.get("luna")
+            else []
+        ),
+        *(
+            [f"🤝 Alianza: {state['alianza']['nombre']}"]
+            if state.get("alianza")
+            else []
+        ),
+        *(
+            [f"Colonias ({len(state['colonias'])}/{MAX_COLONIAS}): "
+             + ", ".join(
+                 f"[{c['planeta']['galaxy']}:{c['planeta']['system']}:{c['planeta']['slot']}]"
+                 for c in state["colonias"]
+             )]
+            if state.get("colonias")
+            else []
+        ),
         (
             f"⛏ Metal: {int(rec['metal'])}  💎 Cristal: {int(rec['cristal'])}  "
             f"🧪 Deuterio: {int(rec['deuterio'])}"

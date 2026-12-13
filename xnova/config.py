@@ -93,11 +93,14 @@ def texto_ayuda() -> str:
         "/status — Resumen de tu imperio en texto (/estado)\n"
         "/rules — Reglas del juego (/reglas)\n"
         "/invite — Enlace de invitación para invitar a amigos (/enlace)\n"
+        "/top — Ranking de imperios (/ranking)\n"
+        "/alianza [crear|unirse|salir] <nombre> — Gestión de alianzas\n"
         "/ping — Comprueba que el bot está vivo\n"
         "/help — Esta ayuda\n"
         "\n"
-        "💡 Todo lo demás (construir, investigar, naves, flotas) se hace "
-        "tocando los botones del XDC dentro de este chat."
+        "💡 Todo lo demás (construir, investigar, naves, flotas, colonias, "
+        "ataques, espionaje, misiles, restos y luna) se hace tocando los "
+        "botones del XDC dentro de este chat."
     )
 
 
