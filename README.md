@@ -47,6 +47,7 @@
 | ⚡ Economía | Producción por tiempo real **×30 más rápida que el clásico** (ritmo pausado: minas iniciales Nv2 ≈ +0,6/s de metal), límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
 | ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
+| 🖼 Iconos | **58 ilustraciones** con estilo coherente (naves29, edificios18, tecnologías9 + UI): generadas por IA, optimizadas a80×80 PNG (~6,4KB) para respetar el límite del XDC |
 | 🎨 Interfaz | **Estilo xNova original**: barra superior de recursos en cajas monoespaciadas con planeta y coordenadas, **menú lateral izquierdo** por secciones (Construcción · Ciencia · Flota · Imperio), títulos ámbar, botones verdes de acción y fondo espacial |
 | 💬 Chat | `/start`, `/restore` (recupera el XDC), `/status`, `/rules`, `/help`, `/invite`, `/ping`, `/top` (ranking), `/alianza` |
 
