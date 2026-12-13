@@ -549,8 +549,9 @@ NAVES: dict[str, dict[str, Any]] = {
 }
 
 # Producción por hora con nivel L: k * L * 1.1**L  (clásico xNova/OGame).
-# ×60 respecto al clásico: los recursos suben visiblemente cada segundo.
-_PROD_K = {"metal": 1800.0, "cristal": 1200.0, "deuterio": 900.0, "solar": 1200.0}
+# ×30 respecto al clásico (peticion: producción -x2 sobre el ×60 anterior):
+# ritmo constante y más pausado; la energía (solar) no se toca.
+_PROD_K = {"metal": 900.0, "cristal": 600.0, "deuterio": 450.0, "solar": 1200.0}
 # Consumo energético por nivel: k * L * 1.1**L.
 _CONSUMO_K = {"mina_metal": 10.0, "mina_crystal": 10.0, "sintr_deuterio": 20.0}
 _PRODUCION_EDIFICIO = {"metal": "mina_metal", "cristal": "mina_crystal", "deuterio": "sintr_deuterio"}
