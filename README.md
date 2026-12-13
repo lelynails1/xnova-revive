@@ -38,9 +38,12 @@
 |---|---|
 | 🏗 Edificios | 18 edificios (minas, planta solar, laboratorio, fábrica de robots, astillero, almacenes, puerto espacial, laboratorio avanzado, **observatorio** +5% botín, **taller de componentes** −5% coste naves, + **4 defensas planetarias** ⚡ Batería Láser, Torre Láser, Cañón Gauss, Misil Defensivo con poder de defensa por nivel) con niveles, costes exponenciales y **cola de hasta10 trabajos** (cancelar con75% de reembolso) |
 | 🔬 Ciencia | 9 tecnologías con efectos reales (energía, combustión, impulso, láser, blindaje, plasma, materiales, **navegación** −6% duración de expediciones, **ingeniería** −8% tiempo de edificios) |
-| 🚀 Astillero | **26 tipos de naves** en6 tiers (drones, transportes, cazas, escoltas, destructores, portaaviones, Titán, Leviatán, Estación de Guerra…) con bonus de botín/escudo por modelo y precios iniciales ajustados para arrancar rápido |
-| 🛰 Flota | Expediciones con botín, pérdidas aleatorias y regreso a casa · **⚔ Ataque PvP** (20 min: poder de flota + defensas, ±15% de azar, pérdidas proporcionales, botín hasta25% con tope de carga) · **🔭 Espionaje** con informe de recursos/poder (10 min) |
-| 🌌 Planetario | **Cada imperio nace en un planeta con coordenadas únicas** `[g:s:k]` (galaxia1-9 · sistema1-500 · slot1-15), vista **Galaxia** con todos los planetas y botones ⚔ Atacar / 🔭 Espionar, poder ⚔ por nave y 🛡 defensa visible en Flota |
+| 🚀 Astillero | **29 tipos de naves** en6 tiers (drones, transportes, cazas, escoltas, destructores, portaaviones, Titán, Leviatán, Estación de Guerra…) con bonus de botín/escudo por modelo y precios iniciales ajustados para arrancar rápido |
+| 🛰 Flota | Expediciones · **⚔ Ataque PvP** (poder de flota + defensas, ±15% de azar, botín hasta25% con tope de carga) · **🔭 Espionaje** con informe · **📦 Despliegue** de naves/recursos a tus colonias · **🚀 Misiles balísticos** (destruyen1 nivel de defensa; los interceptores abaten1:1) · **🧹 Recolección** de restos de batalla con remolcadores |
+| 🌌 Planetario | **Cada imperio nace en un planeta con coordenadas únicas** `[g:s:k]` (galaxia1-9 · sistema1-500 · slot1-15), vista **Galaxia** con todos los planetas, botones de misión, **🧹 campos de restos** (50% de lo destruido, se recogen con remolcadores), poder ⚔ por nave y 🛡 defensa visible en Flota |
+| 🌱 Colonias | **Hasta3 colonias** con la Nave Colonizadora en slots libres: economía propia (minas, colas, almacenes), guarnición de naves por despliegue y defensas propias |
+| 🌙 Luna | Se forma con **10% de probabilidad tras una batalla**; mejora hasta Nv10 desde Galaxia (**+5% de producción por nivel**) |
+| 🤝 Alianzas | `/alianza crear|unirse|salir` o botones en Galaxia: **los aliados no pueden atacarse ni espiarse**, etiqueta en el ranking y roster con puntos |
 | ⚡ Economía | Producción por tiempo real **×60 más rápida que el clásico** (minas iniciales Nv2: metal +1,2/s desde el minuto0), límites de almacén y eficiencia energética |
 | 💰 Mercado | Intercambio de recursos con ratios de valor y10% de comisión |
 | ⚡ Colas | Acelera construcciones e investigaciones pagando deuterio (0,5💧/segundo) |
@@ -91,12 +94,13 @@ Variables útiles (ver `.env.example`):
 ## 🧪 Pruebas
 
 ```bash
-python -m unittest discover -s tests   # 120 pruebas unitarias
+python -m unittest discover -s tests   # 137 pruebas unitarias
 python tests/e2e/run_e2e.py            # E2E real:21 comprobaciones
 ```
 
-**120 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
-flotas), persistencia, flujo completo del bot con RPC simulado (bienvenida →
+**137 pruebas unitarias** cubren: motor de juego (producción, costes, colas,
+flotas, **colonias, misiles, restos, luna y alianzas**), persistencia,
+flujo completo del bot con RPC simulado (bienvenida →
 `/start` → acciones del XDC → `/restore`, sin reprocesos tras reinicio,
 **progreso liquidado y persistido con el tiempo**), y formato del `.xdc`
 (estructura, tamaño, referencias y sintaxis JS).

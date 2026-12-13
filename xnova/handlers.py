@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import random
 import time
 from typing import Any
 
@@ -108,57 +109,230 @@ class GameBot:
 
     def _jugador_por_coords(
         self, texto: Any
-    ) -> tuple[int | None, dict[str, Any] | None]:
-        """(clave de juego, estado) del imperio cuyas coordenadas coinciden."""
+    ) -> tuple[int | None, dict[str, Any] | None, dict[str, Any] | None]:
+        """(clave, estado del jugador, planeta objetivo) por coordenadas.
+
+        El planeta objetivo es el propio estado (planeta madre) o la colonia
+        que ocupe esas coordenadas — ahí se resuelven batallas, misiles, etc.
+        """
         coords = game.parsear_coords(texto)
         if coords is None:
-            return None, None
+            return None, None, None
         for j in self.store.listar_jugadores():
             est = self._parsear_estado(j.get("estado"))
             if game.planeta_de(est) == coords:
-                return int(j["chat_id"]), est
-        return None, None
+                return int(j["chat_id"]), est, est
+            col = game.encontrar_colonia(est, coords)
+            if col is not None:
+                return int(j["chat_id"]), est, col
+        return None, None, None
+
+    def _coords_libres(self, coords: tuple[int, int, int]) -> bool:
+        """¿Ningún imperio (madre o colonia) ocupa ya estas coordenadas?"""
+        for j in self.store.listar_jugadores():
+            est = self._parsear_estado(j.get("estado"))
+            if game.planeta_de(est) == coords:
+                return False
+            if game.encontrar_colonia(est, coords) is not None:
+                return False
+        return True
 
     def _galaxia(self) -> list[dict[str, Any]]:
-        """Lista de planetas conocidos para la vista Galaxia del XDC."""
+        """Planetas conocidos (madre + colonias) para la vista Galaxia."""
+        mapa_restos = self.store.mapa_restos()
         out: list[dict[str, Any]] = []
         for j in self.store.listar_jugadores():
             est = self._parsear_estado(j.get("estado"))
+            dueno = est.get("nombre") or j.get("nombre") or "Comandante"
+            alianza = (est.get("alianza") or {}).get("nombre")
             g, s_, k = game.planeta_de(est)
-            out.append(
-                {
-                    "galaxy": g,
-                    "system": s_,
-                    "slot": k,
-                    "nombre": est.get("nombre") or j.get("nombre") or "Comandante",
-                    "puntos": game.puntos(est),
-                }
-            )
+            fila = {
+                "galaxy": g,
+                "system": s_,
+                "slot": k,
+                "nombre": dueno,
+                "dueno": dueno,
+                "puntos": game.puntos(est),
+                "alianza": alianza,
+                "luna": (est.get("luna") or {}).get("nivel"),
+                "mio": True,  # lo ajusta el cliente comparando coordenadas
+                "restos": mapa_restos.get(f"{g}:{s_}:{k}"),
+            }
+            out.append(fila)
+            for col in est.get("colonias") or []:
+                pl = col.get("planeta") or {}
+                cg, cs, ck = (
+                    int(pl.get("galaxy", 1)),
+                    int(pl.get("system", 1)),
+                    int(pl.get("slot", 1)),
+                )
+                out.append(
+                    {
+                        "galaxy": cg,
+                        "system": cs,
+                        "slot": ck,
+                        "nombre": col.get("nombre", "Colonia"),
+                        "dueno": dueno,
+                        "puntos": 0,
+                        "alianza": alianza,
+                        "luna": (col.get("luna") or {}).get("nivel"),
+                        "colonia": True,
+                        "restos": mapa_restos.get(f"{cg}:{cs}:{ck}"),
+                    }
+                )
         out.sort(key=lambda pl: (pl["galaxy"], pl["system"], pl["slot"]))
         return out
 
     def _resolver_misiones(self, kc: int, estado: dict[str, Any]) -> None:
-        """Liquida ataques/espionajes que ya llegaron (necesitan la BD).
+        """Liquida todas las misiones que ya llegaron a su destino.
 
-        El ataque se resuelve contra el estado del DEFENSOR en la base de
-        datos; ambos bandos reciben un aviso (el del defensor se empuja con
-        su propio tick).
+        Batallas, misiles, colonización, despliegue y recolección necesitan
+        la base de datos (planeta objetivo, restos…), así que se resuelven
+        aquí, en el tick o al procesar una acción del XDC.
         """
         ahora = int(time.time())
         pendientes = [
             f
             for f in estado.get("flotas") or []
             if ahora >= int(f.get("fin") or 0)
-            and f.get("mision") in ("ataque", "espionaje")
+            and f.get("mision")
+            in (
+                "ataque",
+                "espionaje",
+                "colonizacion",
+                "despliegue",
+                "misiles",
+                "recoleccion",
+            )
         ]
         if not pendientes:
             return
         resueltos: set[int] = set()
+
+        def devolver(fl: dict[str, Any], motivo: str) -> None:
+            for k, c in (fl.get("naves") or {}).items():
+                estado["naves"][k] = estado["naves"].get(k, 0) + int(c)
+            for r, v in (fl.get("recursos") or {}).items():
+                estado["recursos"][r] = estado["recursos"].get(r, 0) + float(v)
+            game.avisar(estado, motivo)
+            resueltos.add(int(fl.get("id") or 0))
+
         for f in pendientes:
             coords = f.get("objetivo")
+            tupla = (
+                (int(coords[0]), int(coords[1]), int(coords[2]))
+                if isinstance(coords, (list, tuple)) and len(coords) == 3
+                else None
+            )
             texto_coords = ":".join(str(x) for x in coords) if coords else ""
-            kc_def, defensor = self._jugador_por_coords(texto_coords)
-            if defensor is None:
+            mision = f.get("mision")
+
+            if mision == "despliegue":
+                col = (
+                    game.encontrar_colonia(estado, tupla) if tupla else None
+                )
+                if col is None:
+                    devolver(
+                        f,
+                        f"Despliegue cancelado: ya no tienes colonia en "
+                        f"[{texto_coords}].",
+                    )
+                    continue
+                for k, c in (f.get("naves") or {}).items():
+                    col["naves"][k] = col["naves"].get(k, 0) + int(c)
+                for r, v in (f.get("recursos") or {}).items():
+                    col["recursos"][r] = col["recursos"].get(r, 0) + float(v)
+                game.avisar(
+                    estado,
+                    f"📦 Despliegue recibido en [{texto_coords}]: "
+                    f"{game._resumen_naves(f.get('naves') or {})}"
+                    + (
+                        ", ".join(
+                            f" +{int(v)} {r}"
+                            for r, v in (f.get("recursos") or {}).items()
+                        )
+                        if f.get("recursos")
+                        else ""
+                    ),
+                )
+                resueltos.add(int(f.get("id") or 0))
+                continue
+
+            if mision == "colonizacion":
+                if tupla is None or not self._coords_libres(tupla):
+                    devolver(
+                        f,
+                        f"Colonización fallida: [{texto_coords}] ya está "
+                        f"ocupada. La nave vuelve a casa.",
+                    )
+                    continue
+                game.crear_colonia(estado, tupla, ahora)
+                game.avisar(
+                    estado,
+                    f"🌱 ¡Colonia fundada en [{texto_coords}]! Ya puedes "
+                    f"construir allí y desplegar flotas (máx. "
+                    f"{game.MAX_COLONIAS}).",
+                )
+                resueltos.add(int(f.get("id") or 0))
+                continue
+
+            if mision == "recoleccion":
+                restos = self.store.leer_restos(texto_coords)
+                total = restos["metal"] + restos["cristal"]
+                if total <= 0:
+                    game.avisar(
+                        estado,
+                        f"🧹 [{texto_coords}]: no quedan restos que recoger.",
+                    )
+                    resueltos.add(int(f.get("id") or 0))
+                    continue
+                cap = sum(
+                    game.NAVES[k]["capacidad"] * int(c)
+                    for k, c in (f.get("naves") or {}).items()
+                    if k in game.NAVES
+                )
+                tomar = min(cap, total)
+                frac = tomar / total
+                mtomar = restos["metal"] * frac
+                ctomar = restos["cristal"] * frac
+                # tope por almacenes de la capital: lo que no cabe se queda
+                almacenes = {
+                    "metal": estado["edificios"].get("almacen_metal", 0),
+                    "cristal": estado["edificios"].get("almacen_cristal", 0),
+                }
+                libre_m = max(
+                    0.0,
+                    game.capacidad("metal", almacenes["metal"])
+                    - estado["recursos"].get("metal", 0),
+                )
+                libre_c = max(
+                    0.0,
+                    game.capacidad("cristal", almacenes["cristal"])
+                    - estado["recursos"].get("cristal", 0),
+                )
+                mtomar = min(mtomar, libre_m)
+                ctomar = min(ctomar, libre_c)
+                estado["recursos"]["metal"] = (
+                    estado["recursos"].get("metal", 0) + mtomar
+                )
+                estado["recursos"]["cristal"] = (
+                    estado["recursos"].get("cristal", 0) + ctomar
+                )
+                self.store.restar_restos(texto_coords, mtomar, ctomar)
+                game.avisar(
+                    estado,
+                    f"🧹 Recolección en [{texto_coords}]: "
+                    f"+{int(mtomar)} ⛏ +{int(ctomar)} 💎 "
+                    f"(capacidad {cap}, campo {int(total)}).",
+                )
+                resueltos.add(int(f.get("id") or 0))
+                continue
+
+            # --- misiones contra otro imperio ---
+            kc_def, estado_def, planeta_def = self._jugador_por_coords(
+                texto_coords
+            )
+            if estado_def is None:
                 for k, c in (f.get("naves") or {}).items():
                     estado["naves"][k] = estado["naves"].get(k, 0) + int(c)
                 game.avisar(
@@ -170,22 +344,64 @@ class GameBot:
                 continue
             if kc_def == kc:
                 continue  # (autoataque bloqueado al lanzar) — se reintenta
-            if f.get("mision") == "ataque":
-                t_ata, t_def = game.resolver_ataque(estado, defensor, f, ahora)
-                game.avisar(estado, t_ata)
-                game.avisar(defensor, t_def)
-            else:
-                game.avisar(
-                    estado, game.resolver_espionaje(estado, defensor, f, ahora)
+            if game.son_aliados(estado, estado_def):
+                devolver(
+                    f,
+                    f"Misión #{f.get('id')} cancelada: {texto_coords} es de "
+                    f"un aliado — no se permite atacar/espiar aliados.",
                 )
-            self.store.guardar_estado(kc_def, defensor)
-            resueltos.add(int(f.get("id") or 0))
+                continue
+
+            if mision == "ataque":
+                t_ata, t_def, restos = game.resolver_ataque(
+                    estado, planeta_def, f, ahora
+                )
+                game.avisar(estado, t_ata)
+                game.avisar(estado_def, t_def)
+                if restos["metal"] or restos["cristal"]:
+                    self.store.sumar_restos(
+                        texto_coords, restos["metal"], restos["cristal"]
+                    )
+                # Luna:10% de probabilidad de formarse donde hubo batalla
+                if not planeta_def.get("luna") and random.random() < 0.10:
+                    planeta_def["luna"] = {"nivel": 1}
+                    game.avisar(
+                        estado_def,
+                        f"🌙 ¡Una luna se ha formado en [{texto_coords}] "
+                        f"tras la batalla! Mejórala desde la pestaña Galaxia "
+                        f"(+5% de producción por nivel).",
+                    )
+                self.store.guardar_estado(kc_def, estado_def)
+                resueltos.add(int(f.get("id") or 0))
+            elif mision == "misiles":
+                cant = int((f.get("naves") or {}).get("misil_balistico", 0))
+                t_def, t_ata, _dest = game.resolver_misiles(
+                    planeta_def, cant, ahora
+                )
+                game.avisar(
+                    estado,
+                    f"🚀 Salva a [{texto_coords}]: {t_ata}",
+                )
+                game.avisar(estado_def, f"🛡 [{texto_coords}]: {t_def}")
+                self.store.guardar_estado(kc_def, estado_def)
+                resueltos.add(int(f.get("id") or 0))
+            elif mision == "espionaje":
+                game.avisar(
+                    estado,
+                    game.resolver_espionaje(estado, planeta_def, f, ahora),
+                )
+                self.store.guardar_estado(kc_def, estado_def)
+                resueltos.add(int(f.get("id") or 0))
+            else:
+                # misión desconocida: se queda para el próximo tick
+                continue
+
         if resueltos:
             estado["flotas"] = [
-                f for f in estado.get("flotas") or []
-                if int(f.get("id") or 0) not in resueltos
+                fl
+                for fl in estado.get("flotas") or []
+                if int(fl.get("id") or 0) not in resueltos
             ]
-
     def _push_estado(self, accid: int, msg_id: int, state: dict[str, Any]) -> None:
         """Encola el estado para el XDC e intenta enviarlo al momento.
 
@@ -523,29 +739,111 @@ class GameBot:
     def cmd_top(self, accid: int, msg: Any) -> None:
         """Ranking de imperios por puntos (/top · /ranking)."""
         mio = self._clave(accid, self._chat_id(msg))
-        filas: list[tuple[int, str, bool]] = []
+        filas: list[tuple[int, str, str, bool]] = []
         for j in self.store.listar_jugadores():
             try:
                 estado = j["estado"]
                 if isinstance(estado, str):
                     estado = json.loads(estado)
                 puntos = game.puntos(estado)
+                alianza = (estado.get("alianza") or {}).get("nombre") or ""
             except Exception:  # noqa: BLE001
                 continue
             nombre = j.get("nombre") or "Comandante"
-            filas.append((puntos, nombre, int(j["chat_id"]) == mio))
+            filas.append((puntos, nombre, alianza, int(j["chat_id"]) == mio))
         filas.sort(key=lambda f: (-f[0], f[1].lower()))
         if not filas:
             texto = "🏆 Aún no hay imperios en el ranking."
         else:
             lineas = ["🏆 Ranking de imperios (por puntos):"]
-            for i, (puntos, nombre, soy_yo) in enumerate(filas[:10], 1):
+            for i, (puntos, nombre, alianza, soy_yo) in enumerate(filas[:10], 1):
                 marca = " ← tú" if soy_yo else ""
-                lineas.append(f"{i}. {nombre} — ⭐ {puntos}{marca}")
+                tag = f" [{alianza}]" if alianza else ""
+                lineas.append(f"{i}. {nombre}{tag} — ⭐ {puntos}{marca}")
             if len(filas) > 10:
                 lineas.append(f"(+{len(filas) - 10} imperios más)")
             texto = "\n".join(lineas)
         self.rpc.send_msg(accid, self._chat_id(msg), MessageData(text=texto))
+
+    def _alianza_existe(self, nombre: str, menos_clave: int | None = None) -> bool:
+        objetivo = nombre.casefold()
+        for j in self.store.listar_jugadores():
+            if menos_clave is not None and int(j["chat_id"]) == menos_clave:
+                continue
+            est = self._parsear_estado(j.get("estado"))
+            al = (est.get("alianza") or {}).get("nombre") or ""
+            if al.casefold() == objetivo:
+                return True
+        return False
+
+    def cmd_alianza(self, accid: int, msg: Any) -> None:
+        """Gestión de alianzas: /alianza [crear|unirse|salir|info] [nombre]."""
+        chat_id = self._chat_id(msg)
+        k = self._clave(accid, chat_id)
+        jugador = self.store.get_jugador(k)
+        if not jugador:
+            self.rpc.send_msg(
+                accid, chat_id, MessageData(text="Primero crea tu imperio con /start. 🚀")
+            )
+            return
+        estado = jugador["estado"]
+        partes = (msg.text or "").split()
+        sub = (partes[1].lower() if len(partes) > 1 else "info")
+        nombre = " ".join(partes[2:])
+        cambiado = False
+
+        if sub in ("crear", "create"):
+            ok, texto = game.accion_crear_alianza(estado, nombre)
+            cambiado = ok
+        elif sub in ("unirse", "join"):
+            limpio = game.nombre_alianza_valido(nombre)
+            if not limpio:
+                texto = "Uso: /alianza unirse <nombre> (3-20 caracteres)"
+            elif not self._alianza_existe(limpio, menos_clave=k):
+                texto = (
+                    f"No existe ninguna alianza llamada {limpio}. "
+                    f"Si quieres fundarla: /alianza crear {limpio}"
+                )
+            else:
+                ok, texto = game.accion_unirse_alianza(estado, limpio)
+                cambiado = ok
+        elif sub in ("salir", "leave"):
+            ok, texto = game.accion_salir_alianza(estado)
+            cambiado = ok
+        else:
+            alianza = (estado.get("alianza") or {}).get("nombre")
+            if not alianza:
+                texto = (
+                    "🤝 Alianzas: crea una con /alianza crear <nombre>, "
+                    "únete a otra con /alianza unirse <nombre>, y consulta "
+                    "con /alianza. Los aliados no pueden atacarse."
+                )
+            else:
+                objetivo = alianza.casefold()
+                miembros: list[tuple[int, str]] = []
+                for j in self.store.listar_jugadores():
+                    est = self._parsear_estado(j.get("estado"))
+                    al = (est.get("alianza") or {}).get("nombre") or ""
+                    if al.casefold() == objetivo:
+                        miembros.append(
+                            (
+                                game.puntos(est),
+                                est.get("nombre") or j.get("nombre") or "Comandante",
+                            )
+                        )
+                miembros.sort(key=lambda m: (-m[0], m[1].lower()))
+                lineas = [f"🤝 Alianza {alianza} — {len(miembros)} miembro(s):"]
+                for i, (puntos, nom) in enumerate(miembros[:15], 1):
+                    lineas.append(f"{i}. {nom} — ⭐ {puntos}")
+                lineas.append(
+                    "Comandos: /alianza crear|unirse|salir · los aliados no "
+                    "pueden atacarse ni espiarse."
+                )
+                texto = "\n".join(lineas)
+
+        if cambiado:
+            self.store.guardar_estado(k, estado)
+        self.rpc.send_msg(accid, chat_id, MessageData(text=texto))
 
     # ------------------------------------------------------------------
     # Acciones que llegan desde el XDC
@@ -645,20 +943,69 @@ class GameBot:
             return game.accion_expedicion(estado, payload.get("naves") or {})
         if accion == "atacar":
             coords = str(payload.get("objetivo") or "")
-            kc_def, _ = self._jugador_por_coords(coords)
-            if kc_def is None:
+            _kc, estado_def, _pl = self._jugador_por_coords(coords)
+            if estado_def is None:
                 return False, "No existe ningún planeta en esas coordenadas"
+            if game.son_aliados(estado, estado_def):
+                return False, "No puedes atacar a un aliado"
             return game.accion_atacar(
                 estado, coords, payload.get("naves") or {}
             )
         if accion == "espionar":
             coords = str(payload.get("objetivo") or "")
-            kc_def, _ = self._jugador_por_coords(coords)
-            if kc_def is None:
+            _kc, estado_def, _pl = self._jugador_por_coords(coords)
+            if estado_def is None:
                 return False, "No existe ningún planeta en esas coordenadas"
+            if game.son_aliados(estado, estado_def):
+                return False, "No puedes espiar a un aliado"
             return game.accion_espionar(
                 estado, coords, payload.get("naves") or {}
             )
+        if accion == "colonizar":
+            coords_txt = str(payload.get("objetivo") or "")
+            coords = game.parsear_coords(coords_txt)
+            if coords is None:
+                return False, "Coordenadas no válidas (formato g:s:k)"
+            if not self._coords_libres(coords):
+                return False, "Ese slot ya está ocupado por otro imperio"
+            return game.accion_colonizar(
+                estado, coords_txt, payload.get("naves") or {}
+            )
+        if accion == "desplegar":
+            return game.accion_desplegar(
+                estado,
+                str(payload.get("objetivo") or ""),
+                payload.get("naves") or {},
+                payload.get("recursos"),
+            )
+        if accion == "misiles":
+            return game.accion_misiles(
+                estado,
+                str(payload.get("objetivo") or ""),
+                payload.get("naves") or {},
+            )
+        if accion == "recolectar":
+            return game.accion_recolectar(
+                estado,
+                str(payload.get("objetivo") or ""),
+                payload.get("naves") or {},
+            )
+        if accion == "mejorar_luna":
+            return game.accion_mejorar_luna(estado)
+        if accion == "alianza_crear":
+            return game.accion_crear_alianza(estado, payload.get("nombre"))
+        if accion == "alianza_unirse":
+            limpio = game.nombre_alianza_valido(payload.get("nombre"))
+            if not limpio:
+                return False, "Nombre no válido:3-20 caracteres alfanuméricos"
+            if not self._alianza_existe(limpio):
+                return (
+                    False,
+                    f"No existe ninguna alianza {limpio}; créala con el botón Crear",
+                )
+            return game.accion_unirse_alianza(estado, limpio)
+        if accion == "alianza_salir":
+            return game.accion_salir_alianza(estado)
         if accion == "cancelar":
             return game.accion_cancelar(estado, str(payload.get("cola", "")))
         if accion == "comerciar":
